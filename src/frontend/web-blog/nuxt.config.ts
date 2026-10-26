@@ -126,6 +126,17 @@ export default {
       vite: { cacheDir: 'node_modules/.cache/vite-setup-sandbox' },
       site: { env: 'development' },
     },
+    // 静态部署验证（docs/backlog.md 第一步）：只预渲染代表页面，客户端切页读取预渲染 payload。
+    'static-spike': {
+      buildDir: '.nuxt-static-spike',
+      site: { env: 'production' },
+      experimental: { payloadExtraction: true },
+      nitro: {
+        preset: 'static',
+        output: { dir: '.output-static-spike' },
+        prerender: { crawlLinks: false, routes: ['/', '/articles/4408', '/archive'], failOnError: false },
+      },
+    },
   },
   compatibilityDate: '2025-07-15',
   devtools: { enabled: process.env.NUXT_DEVTOOLS_ENABLED === 'true' },
