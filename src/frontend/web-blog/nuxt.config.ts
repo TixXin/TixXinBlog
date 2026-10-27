@@ -126,7 +126,7 @@ export default {
       vite: { cacheDir: 'node_modules/.cache/vite-setup-sandbox' },
       site: { env: 'development' },
     },
-    // 静态部署验证（docs/backlog.md 第一步）：只预渲染代表页面，客户端切页读取预渲染 payload。
+    // 静态部署验证（docs/backlog.md）：STATIC_SPIKE_ROUTES 指向全站地址清单时预渲染全站，否则只渲染代表页面。
     'static-spike': {
       buildDir: '.nuxt-static-spike',
       site: { env: 'production' },
@@ -134,7 +134,13 @@ export default {
       nitro: {
         preset: 'static',
         output: { dir: '.output-static-spike' },
-        prerender: { crawlLinks: false, routes: ['/', '/articles/4408', '/archive'], failOnError: false },
+        prerender: {
+          crawlLinks: false,
+          routes: process.env.STATIC_SPIKE_ROUTES
+            ? (JSON.parse(readFileSync(process.env.STATIC_SPIKE_ROUTES, 'utf8')).routes as string[])
+            : ['/', '/articles/4408', '/archive'],
+          failOnError: false,
+        },
       },
     },
   },
