@@ -174,10 +174,11 @@ describe('预览页面', () => {
   })
 
   it('失效链接显示可读错误和键盘可用的重试按钮，不呈现任何草稿正文', async () => {
-    vi.mocked(fetchPostPreview).mockRejectedValueOnce(new Error('预览链接无效或已过期，请向博主获取新的链接。'))
+    vi.mocked(fetchPostPreview).mockRejectedValueOnce(new Error('article.preview.invalidLink'))
     const wrapper = await mountSuspended(PreviewPage, { route: '/posts/preview?token=expired-token', global })
     wrappers.push(wrapper)
     expect(wrapper.get('[role="alert"]').text()).toContain('预览链接无效或已过期')
+    expect(wrapper.get('[role="alert"]').text()).not.toContain('article.preview.invalidLink')
     expect(wrapper.find('.article-markdown').exists()).toBe(false)
     await wrapper.get('button[type="button"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('.article-markdown').exists()).toBe(true))

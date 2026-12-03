@@ -26,6 +26,7 @@ import type { CommentDraft, CommentList } from './commentController'
 import { postPreviewError, postPreviewToken } from './preview'
 import { ensureVisitorId } from '~/utils/visitorId'
 import { currentSiteTimeZone, siteDayKey } from '~/features/site/timeZone'
+import { currentTranslate, type Translate } from '~/utils/format'
 
 /** 后端统一响应包装，业务错误与 HTTP 状态分别处理。 */
 interface ApiEnvelope<T> {
@@ -204,8 +205,11 @@ export async function fetchPostPreview(
   baseUrl: string,
   token: string,
   signal?: AbortSignal,
+  translate?: Translate,
 ): Promise<PostPreviewDetail> {
-  if (!postPreviewToken(token)) throw postPreviewError({ statusCode: 400 })
+  // 在首个 await 前捕获翻译函数，避免 SSR 异步拒绝后 Nuxt 上下文丢失而透出原始文案键。
+  const t = translate ?? currentTranslate()
+  if (!postPreviewToken(token)) throw postPreviewError({ statusCode: 400 }, t)
   const zone = currentSiteTimeZone()
   try {
     const detail = unwrap(
@@ -220,7 +224,7 @@ export async function fetchPostPreview(
     )
     return postDay(detail, zone)
   } catch (error) {
-    throw postPreviewError(error)
+    throw postPreviewError(error, t)
   }
 }
 

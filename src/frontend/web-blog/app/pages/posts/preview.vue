@@ -10,7 +10,7 @@
       <CommonRequestFeedback
         v-if="pending || error || !article"
         :pending="pending"
-        :title="error?.message || $t('article.preview.invalidLink')"
+        :title="errorTitle"
         @retry="refresh"
       />
       <template v-else>
@@ -49,6 +49,8 @@
 </template>
 
 <script setup lang="ts">
+import { postPreviewErrorTitle } from '~/features/post/preview'
+
 definePageMeta({ rightSidebar: false })
 const route = useRoute()
 const coverError = ref(false)
@@ -61,6 +63,7 @@ usePageSeo({
 })
 useHead({ meta: [{ name: 'referrer', content: 'no-referrer' }] })
 const { article, pending, error, refresh } = await usePostPreview(() => route.query.token)
+const errorTitle = computed(() => postPreviewErrorTitle(error.value, t))
 watch(article, () => (coverError.value = false))
 </script>
 

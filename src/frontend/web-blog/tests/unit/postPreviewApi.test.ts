@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { fetchPostPreview } from '../../app/features/post/api'
-import { postPreviewToken } from '../../app/features/post/preview'
+import { postPreviewErrorTitle, postPreviewToken } from '../../app/features/post/preview'
+import * as formatUtils from '../../app/utils/format'
 
 const fetchMock = vi.hoisted(() => vi.fn())
 mockNuxtImport('$fetch', () => fetchMock)
@@ -49,5 +50,28 @@ describe('草稿预览请求边界', () => {
     })
     fetchMock.mockResolvedValueOnce({ code: 123, data: null })
     await expect(fetchPostPreview('/api/v1', 'secret')).rejects.toMatchObject({ statusCode: 503 })
+  })
+
+  it('异步请求拒绝后即使丢失 Nuxt 上下文仍保留已翻译报错文案，不透出原始键名', async () => {
+    const spy = vi
+      .spyOn(formatUtils, 'currentTranslate')
+      .mockImplementationOnce(() => (key) => (key === 'article.preview.invalidLink' ? '链接已失效' : key))
+      .mockImplementation(() => (key) => key)
+    try {
+      fetchMock.mockRejectedValueOnce({ statusCode: 404 })
+      await expect(fetchPostPreview('/api/v1', 'expired.token')).rejects.toMatchObject({
+        statusCode: 404,
+        message: '链接已失效',
+        data: { messageKey: 'article.preview.invalidLink' },
+      })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(postPreviewErrorTitle({ message: 'article.preview.invalidLink' })).toBe(
+      '预览链接无效或已过期，请向博主获取新的链接。',
+    )
+    expect(postPreviewErrorTitle({ data: { messageKey: 'article.preview.unavailable' }, message: 'old' })).toBe(
+      '暂时无法读取草稿预览，请稍后重试。',
+    )
   })
 })
