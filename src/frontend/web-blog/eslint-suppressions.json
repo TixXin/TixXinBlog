@@ -751,11 +751,6 @@
       "count": 1
     }
   },
-  "app/utils/articleMarkdown.ts": {
-    "max-params": {
-      "count": 3
-    }
-  },
   "app/utils/colorMotion.ts": {
     "max-lines-per-function": {
       "count": 1

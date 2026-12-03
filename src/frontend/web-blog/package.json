@@ -41,6 +41,7 @@
     "isomorphic-dompurify": "^3.19.0",
     "markdown-it": "^15.0.3",
     "markdown-it-task-lists": "^2.1.1",
+    "mermaid": "^12.4.1",
     "nuxt": "^4.6.4",
     "shiki": "^4.4.3",
     "sortablejs": "^1.15.7",

@@ -1,0 +1,539 @@
+/**
+ * @file _article-markdown.scss
+ * @description 文章正文 Markdown 编辑部级排版样式：标题锚点、GitHub Callout、Mermaid 图表卡片、
+ *              双色代码块、响应式表格卡片、任务列表、行内代码、按键胶囊与明暗主题适配
+ */
+
+.article-markdown {
+  color: var(--text-main);
+  font-size: 0.985rem;
+  line-height: 1.88;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+
+  > :first-child {
+    margin-top: 0.25rem;
+  }
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+
+  // ===== 标题层级（正文已整体降一级：# → h2，## → h3，### → h4） =====
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: var(--text-main);
+    font-weight: 700;
+    line-height: 1.38;
+    letter-spacing: -0.015em;
+    scroll-margin-top: 5.5rem;
+  }
+
+  h2 {
+    margin: 2.5rem 0 1rem;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 1.52rem;
+  }
+
+  // Markdown 二级标题（##）是绝大多数文章的一级章节：左侧强调竖条 + 细底线建立清晰节奏
+  h3 {
+    position: relative;
+    margin: 2.35rem 0 0.9rem;
+    padding: 0 0 0.5rem 0.85rem;
+    border-bottom: 1px solid var(--border-soft);
+    font-size: 1.28rem;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0.18em;
+      width: 3.5px;
+      height: 1.05em;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+  }
+
+  h4 {
+    margin: 1.75rem 0 0.65rem;
+    font-size: 1.08rem;
+    font-weight: 650;
+  }
+
+  h5,
+  h6 {
+    margin: 1.35rem 0 0.5rem;
+    font-size: 0.96rem;
+    color: var(--text-muted);
+  }
+
+  // 保留按钮空间避免悬停时标题重排；透明按钮仍可 Tab 聚焦，触屏直接显示入口
+  .article-heading__anchor {
+    display: inline-flex;
+    margin-inline-start: 0.35rem;
+    vertical-align: middle;
+    font-size: 1rem;
+    line-height: 1;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+
+    &:empty {
+      display: none;
+    }
+
+    @media (hover: none) {
+      opacity: 1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
+  :is(h2, h3, h4, h5, h6):hover .article-heading__anchor,
+  :is(h2, h3, h4, h5, h6):focus-within .article-heading__anchor {
+    opacity: 1;
+  }
+
+  // ===== 段落、强调、链接与分隔线 =====
+  p {
+    margin: 0 0 1.15rem;
+  }
+
+  strong {
+    font-weight: 650;
+    color: var(--text-main);
+  }
+
+  em {
+    color: var(--text-muted);
+  }
+
+  del,
+  s {
+    color: var(--text-soft);
+  }
+
+  a {
+    color: var(--accent-text);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--accent-text) 38%, transparent);
+    text-underline-offset: 0.24em;
+    text-decoration-thickness: 1.5px;
+    border-radius: 0.2rem;
+    transition:
+      color 0.16s ease,
+      text-decoration-color 0.16s ease,
+      background-color 0.16s ease;
+
+    &:hover {
+      text-decoration-color: currentColor;
+      background: var(--accent-soft);
+    }
+  }
+
+  hr {
+    height: 1px;
+    margin: 2.25rem 0;
+    border: 0;
+    background: linear-gradient(90deg, transparent, var(--border-hover) 20%, var(--border-hover) 80%, transparent);
+  }
+
+  kbd {
+    display: inline-block;
+    padding: 0.12em 0.45em;
+    border: 1px solid var(--border-hover);
+    border-radius: 0.375rem;
+    background: var(--surface-2);
+    box-shadow: inset 0 -1.5px 0 var(--border-hover);
+    color: var(--text-main);
+    font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+    font-size: 0.82em;
+    line-height: 1.4;
+    vertical-align: 0.05em;
+  }
+
+  // ===== 列表与任务列表 =====
+  ul,
+  ol {
+    margin: 0 0 1.25rem;
+    padding-left: 1.55rem;
+  }
+
+  li {
+    line-height: 1.82;
+
+    > p:last-child {
+      margin-bottom: 0;
+    }
+
+    > ul,
+    > ol {
+      margin: 0.45rem 0 0.25rem;
+    }
+  }
+
+  li + li {
+    margin-top: 0.45rem;
+  }
+
+  ul > li::marker {
+    color: var(--accent-text);
+  }
+
+  ol > li::marker {
+    color: var(--accent-text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .contains-task-list {
+    padding-left: 0.15rem;
+    list-style: none;
+  }
+
+  .task-list-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+
+    input[type='checkbox'] {
+      margin-top: 0.42rem;
+      width: 0.95rem;
+      height: 0.95rem;
+      flex-shrink: 0;
+      accent-color: var(--accent);
+    }
+  }
+
+  // ===== 普通引用与 GitHub Callout 提示框 =====
+  blockquote {
+    margin: 1.4rem 0;
+    padding: 0.9rem 1.2rem;
+    border-left: 3.5px solid var(--accent);
+    border-radius: 0 0.65rem 0.65rem 0;
+    background: color-mix(in srgb, var(--surface-2) 78%, transparent);
+    color: var(--text-muted);
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  .article-callout {
+    margin: 1.5rem 0;
+    padding: 0.95rem 1.2rem;
+    border: 1px solid var(--callout-border, var(--border));
+    border-left: 3.5px solid var(--callout-accent, var(--accent));
+    border-radius: 0.75rem;
+    background: var(--callout-bg, var(--surface-2));
+
+    &--note {
+      --callout-bg: var(--tag-blue-bg);
+      --callout-border: var(--tag-blue-border);
+      --callout-accent: var(--tag-blue-text);
+    }
+
+    &--tip {
+      --callout-bg: var(--tag-emerald-bg);
+      --callout-border: var(--tag-emerald-border);
+      --callout-accent: var(--tag-emerald-text);
+    }
+
+    &--important {
+      --callout-bg: var(--accent-bg);
+      --callout-border: color-mix(in srgb, var(--accent) 28%, transparent);
+      --callout-accent: var(--accent-text);
+    }
+
+    &--warning {
+      --callout-bg: var(--tag-amber-bg);
+      --callout-border: var(--tag-amber-border);
+      --callout-accent: var(--tag-amber-text);
+    }
+
+    &--caution {
+      --callout-bg: var(--tag-rose-bg);
+      --callout-border: var(--tag-rose-border);
+      --callout-accent: var(--tag-rose-text);
+    }
+  }
+
+  .article-callout__title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0 0 0.45rem;
+    color: var(--callout-accent, var(--text-main));
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+
+  .article-callout__icon {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .article-callout__body {
+    color: var(--text-main);
+    font-size: 0.94rem;
+    line-height: 1.78;
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  // ===== 代码块与 Mermaid 图表卡片 =====
+  .article-code,
+  .article-mermaid {
+    max-width: 100%;
+    margin: 1.5rem 0;
+    border: 1px solid var(--border);
+    border-radius: 0.8rem;
+    background: var(--surface-2);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+  }
+
+  .article-code__header,
+  .article-mermaid__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    min-height: 2.55rem;
+    padding: 0.3rem 0.55rem 0.3rem 0.95rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-3);
+  }
+
+  .article-code__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .article-code__lang,
+  .article-mermaid__label {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.5rem;
+    border-radius: 0.4rem;
+    background: color-mix(in srgb, var(--surface-1) 75%, transparent);
+    border: 1px solid var(--border-soft);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    line-height: 1.3;
+    overflow-wrap: normal;
+  }
+
+  .article-code__title {
+    color: var(--text-main);
+    font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+    font-size: 0.78rem;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .article-code__actions,
+  .article-mermaid__actions {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    min-height: 2rem;
+  }
+
+  .article-mermaid__stage:empty {
+    display: none;
+  }
+
+  .article-mermaid__source[hidden] {
+    display: none;
+  }
+
+  pre {
+    margin: 0;
+    padding: 1.1rem 1.2rem;
+    overflow-x: auto;
+    background: var(--surface-2);
+    border-radius: 0.8rem;
+    font-size: 0.865rem;
+    line-height: 1.72;
+    tab-size: 2;
+    overflow-wrap: normal;
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+  }
+
+  .article-code pre,
+  .article-mermaid pre {
+    border-radius: 0;
+    background: transparent;
+  }
+
+  pre code {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    font-size: inherit;
+    white-space: pre;
+    overflow-wrap: normal;
+  }
+
+  .shiki,
+  .shiki span {
+    color: var(--shiki-light);
+    font-style: var(--shiki-light-font-style);
+    font-weight: var(--shiki-light-font-weight);
+    text-decoration: var(--shiki-light-text-decoration);
+  }
+
+  // 只写 monospace 会触发浏览器的等宽默认字号（约 13px），中文正文里的行内代码显得过小；用明确字体栈避开
+  code {
+    font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+    font-size: 0.875em;
+  }
+
+  :not(pre) > code {
+    padding: 0.14em 0.42em;
+    border-radius: 0.375rem;
+    background: var(--accent-soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--accent-text);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  // ===== 响应式表格卡片 =====
+  .article-table-wrap {
+    max-width: 100%;
+    margin: 1.55rem 0;
+    border: 1px solid var(--border);
+    border-radius: 0.8rem;
+    background: var(--surface-1);
+    overflow-x: auto;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    line-height: 1.68;
+  }
+
+  thead th {
+    padding: 0.72rem 1rem;
+    background: var(--surface-2);
+    border-bottom: 1.5px solid var(--border);
+    color: var(--text-main);
+    font-weight: 650;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  tbody td {
+    padding: 0.72rem 1rem;
+    border-bottom: 1px solid var(--border-soft);
+    color: var(--text-muted);
+    vertical-align: top;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--surface-2) 48%, transparent);
+  }
+
+  tbody tr:hover {
+    background: color-mix(in srgb, var(--accent-soft) 72%, transparent);
+  }
+
+  // ===== 图片与灯箱触发器 =====
+  img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.75rem;
+    border: 1px solid var(--border-soft);
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  }
+
+  .article-image {
+    display: inline-block;
+    max-width: 100%;
+    margin: 0.5rem 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0.75rem;
+    background: none;
+    font: inherit;
+    line-height: 0;
+    vertical-align: top;
+    cursor: zoom-in;
+    transition: transform 0.18s ease;
+
+    &:hover img {
+      border-color: var(--border-hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+  }
+}
+
+// 暗色模式：代码与图表卡片采用更深一层画布形成视觉纵深，Shiki 切换暗色变量
+html.dark .article-markdown {
+  strong {
+    color: #f8fafc;
+  }
+
+  .article-code,
+  .article-mermaid {
+    background: color-mix(in srgb, var(--bg) 72%, var(--surface-1));
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+  }
+
+  .article-code__header,
+  .article-mermaid__header {
+    background: var(--surface-2);
+  }
+
+  .article-table-wrap {
+    background: color-mix(in srgb, var(--surface-1) 88%, var(--bg));
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  }
+
+  .shiki,
+  .shiki span {
+    color: var(--shiki-dark);
+    font-style: var(--shiki-dark-font-style);
+    font-weight: var(--shiki-dark-font-weight);
+    text-decoration: var(--shiki-dark-text-decoration);
+  }
+}

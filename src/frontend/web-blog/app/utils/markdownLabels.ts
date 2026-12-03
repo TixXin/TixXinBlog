@@ -18,6 +18,12 @@ export const MARKDOWN_FALLBACK_LABELS: Readonly<Record<string, string>> = {
   'article.markdown.viewImage': '查看大图',
   'article.markdown.viewImageWithAlt': '查看大图：{alt}',
   'article.markdown.newWindow': '（在新窗口打开）',
+  'article.markdown.alert.note': '说明',
+  'article.markdown.alert.tip': '技巧',
+  'article.markdown.alert.important': '重要',
+  'article.markdown.alert.warning': '注意',
+  'article.markdown.alert.caution': '警告',
+  'article.markdown.mermaid.label': 'Mermaid 图表',
 }
 
 /** 渲染时求值的文案；没有翻译函数或翻译结果仍是 key 本身时，按兜底表插值 */

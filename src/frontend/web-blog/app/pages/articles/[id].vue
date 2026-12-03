@@ -273,7 +273,9 @@ onMounted(() => {
 .article-page__cover-wrap {
   width: 100%;
   height: 240px;
-  border-radius: $radius-md;
+  border-radius: $radius-lg;
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
   overflow: hidden;
   margin-bottom: 1.5rem;
 

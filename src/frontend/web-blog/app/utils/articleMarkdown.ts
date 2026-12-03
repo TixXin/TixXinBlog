@@ -2,15 +2,16 @@
  * @file articleMarkdown.ts
  * @description 文章 Markdown 安全渲染，目录 ID 与后端解析顺序一致；正文开头与标题相同的一级标题不再重复展示；
  *              页面已有文章标题 h1，正文标题整体降一级输出（# → h2 … h6 封顶），目录层级仍按 Markdown 原级别；
- *              代码块输出带语言标签与复制按钮挂载位的静态结构，高亮器由调用方预先加载后同步传入，
- *              服务端与客户端水合得到同一份 HTML；标题末尾预留锚点挂载位，并用 aria-labelledby 把按钮排除在标题名之外，
- *              正文图片懒加载并可放大
+ *              支持 GitHub Alerts（> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION]）、任务列表、响应式表格容器、
+ *              带可选标题的 Shiki 代码块与 Mermaid 图表占位结构；标题末尾预留锚点挂载位，正文图片懒加载并可放大
  */
 import MarkdownIt, { type Env, type Token } from 'markdown-it'
+import taskLists from 'markdown-it-task-lists'
 import DOMPurify from 'isomorphic-dompurify'
 import type { TocItem } from '~/features/post/types'
 import { codeLanguageLabel, resolveCodeLanguage, type CodeHighlighter } from '~/utils/highlightCode'
 import { managedImageSrcset } from '~/utils/managedImage'
+import { markdownAlerts } from '~/utils/markdownAlerts'
 import { markdownLabel } from '~/utils/markdownLabels'
 import { markdownLinks, type MarkdownLinkEnvironment, type MarkdownLinkOptions } from '~/utils/markdownLinks'
 
@@ -23,69 +24,113 @@ export interface ArticleMarkdownOptions extends MarkdownLinkOptions {
   /** 已加载所需语言的高亮器；缺省时代码块按纯文本输出 */
   highlighter?: CodeHighlighter | null
 }
-const parser = new MarkdownIt({ html: false, linkify: true }).use(markdownLinks)
+const parser = new MarkdownIt({ html: false, linkify: true })
+  .use(markdownLinks)
+  .use(taskLists, { enabled: false, label: true })
+  .use(markdownAlerts)
 // linkify-it 6 默认关闭无协议链接识别；保留 www.example.com、example.com 等裸域名自动链接，避免已发布内容丢失链接
 parser.linkify.set({ fuzzyLink: true })
 const escapeHtml = parser.utils.escapeHtml
 const normalize = (value: string) => value.replace(/\s+/g, ' ').trim()
-/**
- * 渲染规则的 env 在 markdown-it 15 中声明为 Env | undefined；本解析器只由 renderArticleMarkdown 调用，
- * 且其传入的环境经 satisfies RenderEnvironment 校验，因此这里把基础 Env 收窄为具体环境。
- */
+
 function renderEnvironment(environment: Env | undefined): RenderEnvironment {
   return environment as RenderEnvironment
 }
+
 /** 正文第一个块是与文章标题相同的一级标题时视为重复标题，页面已在头部展示 */
 function isDuplicateTitle(tokens: Token[], index: number, title?: string) {
   if (!title || index !== 0 || tokens[index]?.tag !== 'h1') return false
   return normalize(tokens[index + 1]?.content ?? '') === normalize(title)
 }
+
 /** Markdown 标题级别加一，h6 封顶 */
 function demotedHeadingTag(tag: string) {
   const level = Number(tag.slice(1)) || 1
   return `h${Math.min(level + 1, 6)}`
 }
-parser.renderer.rules.heading_open = (tokens, index, options, env, renderer) => {
+
+/** 解析围栏语言及可选文件名/标题（如 ```ts [config.ts] 或 ```bash title="终端"） */
+function parseFenceMeta(info: string): { language: string; title: string } {
+  const trimmed = info.trim()
+  if (!trimmed) return { language: '', title: '' }
+  const [language = '', ...restParts] = trimmed.split(/\s+/)
+  const rest = restParts.join(' ')
+  const bracket = /^\[([^\]]+)\]/.exec(rest)
+  if (bracket) return { language, title: bracket[1]!.trim() }
+  const attr = /(?:^|\s)title=(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(rest)
+  return { language, title: (attr?.[1] ?? attr?.[2] ?? attr?.[3] ?? '').trim() }
+}
+
+parser.renderer.rules.heading_open = (...args) => {
+  const [tokens, index, options, env, renderer] = args
   const environment = renderEnvironment(env)
   const id = `heading-${++environment.headingIndex}`
   tokens[index]?.attrSet('id', id)
   if (isDuplicateTitle(tokens, index, environment.title)) {
-    // 仍占用 heading-1 编号，保证后续锚点与后端目录一致；标题文本与闭合标签一并隐藏
     tokens[index + 1]!.children = []
     tokens[index + 2]!.hidden = true
     return ''
   }
-  // 正文标题降一级，保证页面只有文章标题一个 h1；开闭标签同步改写
   const tag = demotedHeadingTag(tokens[index]!.tag)
   tokens[index]!.tag = tag
   if (tokens[index + 2]?.type === 'heading_close') tokens[index + 2]!.tag = tag
-  // 标题可访问名只指向正文；锚点按钮留在该节点之外，避免读屏把“复制标题链接”读进标题
   tokens[index]!.attrSet('aria-labelledby', `${id}-text`)
   return `${renderer.renderToken(tokens, index, options)}<span id="${id}-text">`
 }
-parser.renderer.rules.heading_close = (tokens, index, options, _environment, renderer) =>
-  tokens[index]?.hidden
+parser.renderer.rules.heading_close = (...args) => {
+  const [tokens, index, options, , renderer] = args
+  return tokens[index]?.hidden
     ? ''
     : `</span><span class="article-heading__anchor"></span>${renderer.renderToken(tokens, index, options)}`
+}
+
+/** 表格外层增加可横向滚动的卡片容器，既保留短表 100% 宽度，也避免宽表撑破移动端布局 */
+const defaultTableOpen = parser.renderer.rules.table_open
+const defaultTableClose = parser.renderer.rules.table_close
+parser.renderer.rules.table_open = (...args) => {
+  const [tokens, index, options, env, renderer] = args
+  return `<div class="article-table-wrap">${defaultTableOpen ? defaultTableOpen(tokens, index, options, env, renderer) : renderer.renderToken(tokens, index, options)}`
+}
+parser.renderer.rules.table_close = (...args) => {
+  const [tokens, index, options, env, renderer] = args
+  return `${defaultTableClose ? defaultTableClose(tokens, index, options, env, renderer) : renderer.renderToken(tokens, index, options)}</div>\n`
+}
 
 /**
- * 代码块：外层容器 + 标题栏（语言标签、复制按钮挂载位）+ 代码。
- * 复制按钮由客户端挂载到 .article-code__actions，SSR 只输出静态结构；未知语言回退纯文本 pre。
+ * 代码块与 Mermaid 图表块：
+ * - mermaid 输出图表挂载位 + 源码回退，客户端懒加载渲染主题自适应 SVG；
+ * - 普通代码块输出语言标签、可选标题与复制按钮挂载位，未知语言回退纯文本 pre。
  */
 parser.renderer.rules.fence = (tokens, index, _options, env) => {
   const environment = renderEnvironment(env)
   const token = tokens[index]!
-  const language = token.info.trim().split(/\s+/)[0] ?? ''
-  // 去掉围栏内容末尾换行，避免高亮输出空行、复制结果多一行
+  const { language, title } = parseFenceMeta(token.info)
   const code = token.content.replace(/\r?\n$/, '')
+  const t = environment.markdownLinks?.t
+
+  if (language.toLowerCase() === 'mermaid') {
+    const label = title || markdownLabel(t, 'article.markdown.mermaid.label')
+    return (
+      `<div class="article-mermaid" data-mermaid>` +
+      `<div class="article-mermaid__header">` +
+      `<span class="article-mermaid__label">${escapeHtml(label)}</span>` +
+      `<span class="article-mermaid__actions"></span>` +
+      `</div>` +
+      `<div class="article-mermaid__stage"></div>` +
+      `<pre class="article-mermaid__source" tabindex="0"><code>${escapeHtml(code)}</code></pre>` +
+      `</div>\n`
+    )
+  }
+
   const resolved = resolveCodeLanguage(language)
   const highlighted = resolved ? environment.highlighter?.highlight(code, resolved) : null
   const body = highlighted ?? `<pre class="article-code__plain" tabindex="0"><code>${escapeHtml(code)}</code></pre>`
-  const t = environment.markdownLinks?.t
   const label = codeLanguageLabel(language, t) || markdownLabel(t, 'article.markdown.code')
+  const titleHtml = title ? `<span class="article-code__title">${escapeHtml(title)}</span>` : ''
   return (
     `<div class="article-code" data-language="${escapeHtml(resolved ?? 'text')}">` +
-    `<div class="article-code__header"><span class="article-code__lang">${escapeHtml(label)}</span>` +
+    `<div class="article-code__header">` +
+    `<span class="article-code__meta"><span class="article-code__lang">${escapeHtml(label)}</span>${titleHtml}</span>` +
     `<span class="article-code__actions"></span></div>${body}</div>\n`
   )
 }
@@ -100,12 +145,11 @@ function insideLink(tokens: Token[], index: number) {
   return depth > 0
 }
 const defaultImage = parser.renderer.rules.image!
-parser.renderer.rules.image = (tokens, index, options, environment, renderer) => {
+parser.renderer.rules.image = (...args) => {
+  const [tokens, index, options, environment, renderer] = args
   const token = tokens[index]!
   token.attrSet('loading', 'lazy')
   token.attrSet('decoding', 'async')
-  // 受管媒体提供白名单宽度变体；正文栏最宽约 800px，窄屏按视口宽度选择
-  // 属性值类型为 string | number，图片地址只接受字符串
   const src = token.attrGet('src')
   const srcset = managedImageSrcset(typeof src === 'string' ? src : null)
   if (srcset) {
@@ -138,11 +182,14 @@ export function renderArticleMarkdown(raw: string, title?: string, options: Arti
   } satisfies RenderEnvironment)
   DOMPurify.addHook('uponSanitizeAttribute', filterStyle)
   try {
-    return DOMPurify.sanitize(html, { ADD_ATTR: ['loading', 'decoding', 'target', 'rel'] })
+    return DOMPurify.sanitize(html, {
+      ADD_ATTR: ['loading', 'decoding', 'target', 'rel', 'disabled', 'checked'],
+    })
   } finally {
     DOMPurify.removeHook('uponSanitizeAttribute', filterStyle)
   }
 }
+
 /** 目录与正文保持一致：第一项是与标题相同的一级标题时去掉 */
 export function articleTocItems(items: TocItem[], title: string): TocItem[] {
   const [first, ...rest] = items

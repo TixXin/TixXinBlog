@@ -5,7 +5,24 @@
       "plainText": "文本",
       "viewImage": "查看大图",
       "viewImageWithAlt": "查看大图：{alt}",
-      "newWindow": "（在新窗口打开）"
+      "newWindow": "（在新窗口打开）",
+      "alert": {
+        "note": "说明",
+        "tip": "技巧",
+        "important": "重要",
+        "warning": "注意",
+        "caution": "警告"
+      },
+      "mermaid": {
+        "label": "Mermaid 图表",
+        "loading": "正在渲染图表…",
+        "viewSource": "源码",
+        "viewDiagram": "图表",
+        "zoom": "放大",
+        "zoomTitle": "图表预览",
+        "closeZoom": "关闭图表预览",
+        "renderFailed": "图表语法解析失败，已回退显示源码"
+      }
     },
     "readTime": {
       "minutes": "{minutes} 分钟"

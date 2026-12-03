@@ -71,7 +71,7 @@ function handleBack() {
 }
 
 .article-sticky-header__inner {
-  padding: 0.75rem 0;
+  padding: 0.85rem 0 1rem;
 }
 
 .article-sticky-header__back {
@@ -80,12 +80,12 @@ function handleBack() {
   align-items: center;
   gap: 0.375rem;
   padding: 0;
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   color: var(--text-soft);
   background: none;
   border: none;
   cursor: var(--interaction-cursor, pointer);
-  margin-bottom: 0.375rem;
+  margin-bottom: 0.35rem;
   transition: $transition-fast;
   @media (prefers-reduced-motion: reduce) {
     transition: none;
@@ -98,10 +98,11 @@ function handleBack() {
 
 .article-sticky-header__title {
   font-family: inherit;
-  font-size: clamp(1.25rem, 1.8vw, 1.625rem);
-  font-weight: 700;
+  font-size: clamp(1.3rem, 1.9vw, 1.72rem);
+  font-weight: 750;
+  letter-spacing: -0.02em;
   color: var(--text-main);
-  line-height: 1.3;
+  line-height: 1.32;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -110,15 +111,24 @@ function handleBack() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.25rem;
-  font-size: 0.75rem;
+  gap: 0.6rem 0.9rem;
+  margin-top: 0.6rem;
+  font-size: 0.78rem;
   color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
 }
 
 .article-sticky-header__meta-item {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.3rem;
+
+  &:nth-child(2) {
+    padding: 0.14rem 0.55rem;
+    border-radius: $radius-full;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-weight: 500;
+  }
 }
 </style>

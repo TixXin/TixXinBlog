@@ -5,7 +5,24 @@
       "plainText": "Text",
       "viewImage": "View full image",
       "viewImageWithAlt": "View full image: {alt}",
-      "newWindow": "(opens in a new window)"
+      "newWindow": "(opens in a new window)",
+      "alert": {
+        "note": "Note",
+        "tip": "Tip",
+        "important": "Important",
+        "warning": "Warning",
+        "caution": "Caution"
+      },
+      "mermaid": {
+        "label": "Mermaid Diagram",
+        "loading": "Rendering diagram…",
+        "viewSource": "Source",
+        "viewDiagram": "Diagram",
+        "zoom": "Expand",
+        "zoomTitle": "Diagram preview",
+        "closeZoom": "Close diagram preview",
+        "renderFailed": "Diagram failed to render; showing source instead"
+      }
     },
     "readTime": {
       "minutes": "{minutes} min"

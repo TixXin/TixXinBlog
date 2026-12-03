@@ -145,4 +145,56 @@ describe('renderArticleMarkdown 代码块与图片', () => {
     expect(linked.getAttribute('loading')).toBe('lazy')
     expect(doc.querySelectorAll('[data-article-image]')).toHaveLength(1)
   })
+
+  it('支持 GitHub Callout 提示框、可选自定义标题、Mermaid 图表占位、代码块标题、表格容器与任务列表', () => {
+    const md = [
+      '> [!TIP] 最佳实践',
+      '> 优先采用 **草稿兜底** 策略。',
+      '',
+      '> [!WARNING]',
+      '> 禁止暴露明文令牌。',
+      '',
+      '```mermaid [四层架构]',
+      'flowchart TD',
+      '  A[本机编排] --> B[极薄 CLI]',
+      '```',
+      '',
+      '```ts [config.ts]',
+      'export const timeout = 5000',
+      '```',
+      '',
+      '| 项 | 值 |',
+      '| - | - |',
+      '| A | 1 |',
+      '',
+      '- [x] 已完成',
+      '- [ ] 待跟进',
+    ].join('\n')
+
+    const doc = parse(renderArticleMarkdown(md))
+
+    const tip = doc.querySelector('aside.article-callout--tip[data-callout="tip"]')!
+    expect(tip).not.toBeNull()
+    expect(tip.querySelector('.article-callout__title')?.textContent).toContain('最佳实践')
+    expect(tip.querySelector('.article-callout__body strong')?.textContent).toBe('草稿兜底')
+
+    const warning = doc.querySelector('aside.article-callout--warning[data-callout="warning"]')!
+    expect(warning.querySelector('.article-callout__title')?.textContent).toContain('注意')
+    expect(warning.querySelector('.article-callout__body')?.textContent).toContain('禁止暴露明文令牌')
+
+    const mermaid = doc.querySelector('.article-mermaid[data-mermaid]')!
+    expect(mermaid.querySelector('.article-mermaid__label')?.textContent).toBe('四层架构')
+    expect(mermaid.querySelector('.article-mermaid__stage')).not.toBeNull()
+    expect(mermaid.querySelector('.article-mermaid__source code')?.textContent).toContain('flowchart TD')
+
+    const codeBlock = doc.querySelector('.article-code[data-language="typescript"]')!
+    expect(codeBlock.querySelector('.article-code__title')?.textContent).toBe('config.ts')
+
+    expect(doc.querySelector('.article-table-wrap > table')).not.toBeNull()
+
+    const checkboxes = doc.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+    expect(checkboxes).toHaveLength(2)
+    expect(checkboxes[0]?.hasAttribute('checked')).toBe(true)
+    expect(checkboxes[0]?.hasAttribute('disabled')).toBe(true)
+  })
 })

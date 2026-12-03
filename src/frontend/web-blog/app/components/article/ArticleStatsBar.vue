@@ -69,15 +69,18 @@ function formatCount(n: number) {
 </script>
 
 <style lang="scss" scoped>
-/* 统计项统一内边距，整行左移同等距离，让首项图标与正文左缘对齐、各项间距一致 */
+/* 统计项统一内边距，底部分隔线让头图与正文阅读区形成清晰呼吸感 */
 .article-page__stats {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin: 0 0 1.5rem -0.5rem;
+  margin: 0 0 1.85rem -0.5rem;
+  padding-bottom: 1.1rem;
+  border-bottom: 1px solid var(--border-soft);
   font-size: 0.8125rem;
   color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
 }
 
 .article-page__stat {
