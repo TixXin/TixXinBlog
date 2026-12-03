@@ -26,6 +26,74 @@ describe('运行任务配置', () => {
     expect(JSON.stringify(status)).not.toContain('secret-marker')
     expect(JSON.stringify(status)).not.toContain('private-directory')
   })
+  it('支持 S3 / R2 异地传输配置并保持脱敏，不因默认 region/prefix 误启用', () => {
+    const idle = operationConfigStatus(
+      readOperationConfig({
+        BACKUP_DIRECTORY: '/var/backups',
+        BACKUP_OWNER_ID: 'bc011b89-3150-4058-bdaf-b1b17df27ce4',
+        BACKUP_S3_REGION: 'auto',
+        BACKUP_S3_PREFIX: 'backups',
+      }),
+    )
+    expect(idle.backup.configured).toBe(true)
+    expect(idle.backup.transferConfigured).toBe(false)
+    expect(idle.backup.transferDriver).toBe('none')
+
+    const s3Env = {
+      BACKUP_DIRECTORY: '/var/backups',
+      BACKUP_OWNER_ID: 'bc011b89-3150-4058-bdaf-b1b17df27ce4',
+      BACKUP_S3_ENDPOINT: 'https://account-id.r2.cloudflarestorage.com',
+      BACKUP_S3_BUCKET: 'my-private-backups',
+      BACKUP_S3_ACCESS_KEY_ID: 's3-key-secret-marker',
+      BACKUP_S3_SECRET_ACCESS_KEY: 's3-secret-marker',
+    }
+    const config = readOperationConfig(s3Env)
+    expect(config.backup.transferDriver).toBe('s3')
+    expect(config.backup.s3.region).toBe('auto')
+    expect(config.backup.s3.prefix).toBe('backups')
+    expect(config.backup.s3.forcePathStyle).toBe(true)
+
+    const status = operationConfigStatus(config)
+    expect(status.backup.configured).toBe(true)
+    expect(status.backup.transferConfigured).toBe(true)
+    expect(status.backup.transferDriver).toBe('s3')
+    const serialized = JSON.stringify(status)
+    expect(serialized).not.toContain('s3-key-secret-marker')
+    expect(serialized).not.toContain('s3-secret-marker')
+    expect(serialized).not.toContain('r2.cloudflarestorage.com')
+    expect(serialized).not.toContain('my-private-backups')
+  })
+  it('拒绝非法或冲突的传输驱动，并校验 S3 必填字段与安全边界', () => {
+    expect(() => readOperationConfig({ BACKUP_TRANSFER_DRIVER: 'ftp' })).toThrow('BACKUP_TRANSFER_DRIVER')
+    expect(() =>
+      readOperationConfig({
+        BACKUP_TRANSFER_URL: 'https://backup.example.com/backups',
+        BACKUP_TRANSFER_TOKEN: 'a'.repeat(32),
+        BACKUP_S3_ENDPOINT: 'https://account.r2.cloudflarestorage.com',
+      }),
+    ).toThrow('不能同时配置')
+    const incomplete = operationConfigStatus(
+      readOperationConfig({
+        BACKUP_TRANSFER_DRIVER: 's3',
+        BACKUP_DIRECTORY: '/var/backups',
+        BACKUP_OWNER_ID: 'bc011b89-3150-4058-bdaf-b1b17df27ce4',
+        BACKUP_S3_ENDPOINT: 'http://example.com',
+        BACKUP_S3_BUCKET: 'Invalid_Bucket',
+        BACKUP_S3_PREFIX: '../escape',
+      }),
+    )
+    expect(incomplete.backup.transferConfigured).toBe(false)
+    expect(incomplete.backup.transferDriver).toBe('none')
+    expect(incomplete.backup.missing).toEqual(
+      expect.arrayContaining([
+        'BACKUP_S3_ENDPOINT',
+        'BACKUP_S3_BUCKET',
+        'BACKUP_S3_PREFIX',
+        'BACKUP_S3_ACCESS_KEY_ID',
+        'BACKUP_S3_SECRET_ACCESS_KEY',
+      ]),
+    )
+  })
 })
 describe('SMTP 故障边界', () => {
   it('明确临时拒绝与 DNS 失败可重试，永久拒绝终止', () => {

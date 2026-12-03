@@ -38,7 +38,12 @@ export interface OperationTask {
 export interface OperationStatus {
   configured: {
     email: { enabled: boolean; configured: boolean }
-    backup: { enabled: boolean; configured: boolean; transferConfigured: boolean }
+    backup: {
+      enabled: boolean
+      configured: boolean
+      transferConfigured: boolean
+      transferDriver?: 'none' | 'receiver' | 's3'
+    }
     workerEnabled: boolean
   }
   databaseAvailable: boolean

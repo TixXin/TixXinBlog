@@ -52,6 +52,17 @@
             })
           }}
         </p>
+        <p>
+          {{
+            t('admin-system.operations.backupTransfer', {
+              status: !data.configured.backup.transferConfigured
+                ? t('admin-system.operations.backupTransferNone')
+                : data.configured.backup.transferDriver === 's3'
+                  ? t('admin-system.operations.backupTransferS3')
+                  : t('admin-system.operations.backupTransferReceiver'),
+            })
+          }}
+        </p>
         <p v-if="data.backupOverdue" role="alert">{{ t('admin-system.operations.backupOverdue') }}</p>
         <p>{{ t('admin-system.operations.channelNote') }}</p>
       </section>

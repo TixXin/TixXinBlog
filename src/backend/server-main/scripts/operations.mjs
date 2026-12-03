@@ -13,7 +13,7 @@ async function main() {
   const { MikroORM } = require('@mikro-orm/postgresql')
   const { mikroOrmOptions } = require('../dist/config/mikro-orm.options.js')
   const [action = 'status', ...args] = process.argv.slice(2)
-  if (!['status', 'run-once', 'schedule', 'enable', 'pause', 'loop'].includes(action))
+  if (!['status', 'check-transfer', 'run-once', 'schedule', 'enable', 'pause', 'loop'].includes(action))
     throw new Error('unsupported_action')
   const options = {}
   for (let index = 0; index < args.length; index++) {
@@ -29,6 +29,26 @@ async function main() {
   if (['enable', 'pause'].includes(action) && (!Number.isSafeInteger(revision) || revision < 0))
     throw new Error('revision_required')
   const config = readOperationConfig()
+  if (action === 'check-transfer') {
+    const status = operationConfigStatus(config).backup
+    if (!status.transferConfigured) {
+      process.stdout.write(
+        JSON.stringify({ action, ok: false, driver: status.transferDriver, configured: false, missing: status.missing }, null, 2) + '\n',
+      )
+      process.exitCode = 1
+      return
+    }
+    if (status.transferDriver === 's3') {
+      const { checkS3BackupAccess } = require('../dist/modules/operations/s3-backup-transfer.js')
+      const probe = await checkS3BackupAccess(config.backup.s3)
+      process.stdout.write(JSON.stringify({ action, ...probe }, null, 2) + '\n')
+      return
+    }
+    process.stdout.write(
+      JSON.stringify({ action, ok: true, driver: status.transferDriver, note: 'receiver_configured_no_write_probe' }, null, 2) + '\n',
+    )
+    return
+  }
   const orm = await MikroORM.init({ ...mikroOrmOptions, debug: false })
   try {
     const [control] = await orm.em

@@ -114,7 +114,13 @@ describe('运维控制器委托服务', () => {
     const mockStatus = {
       configured: {
         email: { enabled: true, configured: true, missing: [] },
-        backup: { enabled: true, configured: true, transferConfigured: true, missing: [] },
+        backup: {
+          enabled: true,
+          configured: true,
+          transferConfigured: true,
+          transferDriver: 'receiver' as const,
+          missing: [],
+        },
         workerEnabled: true,
       },
       databaseAvailable: true,

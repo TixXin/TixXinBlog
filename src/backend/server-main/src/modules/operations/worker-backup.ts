@@ -3,6 +3,7 @@ import { access, lstat, mkdir, readdir, readFile, realpath, rm, writeFile } from
 import { resolve, join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { OperationConfig } from './operation-config'
+import { transferBackupToS3 } from './s3-backup-transfer'
 const scripts = resolve(__dirname, '../../../scripts')
 interface Marker {
   format: 'tixxin-worker-backup'
@@ -76,13 +77,14 @@ export async function performWorkerBackup(config: OperationConfig, taskId: strin
       /* 未完成目录保持原样；没有可信归属标记的目录不会自动清理。 */
     }
   }
-  await verifyFullBackup(output)
-  let transfer: Record<string, unknown> = { configured: false, verified: false }
-  if (config.backup.transferUrl) {
+  const verified = await verifyFullBackup(output)
+  let transfer: Record<string, unknown> = { configured: false, driver: 'none', verified: false }
+  if (config.backup.transferDriver === 'receiver' && config.backup.transferUrl) {
     try {
       const { transferBackup } = await import(pathToFileURL(join(scripts, 'backup-transfer.mjs')).href)
       transfer = {
         configured: true,
+        driver: 'receiver',
         ...(await transferBackup(output, {
           url: config.backup.transferUrl,
           token: config.backup.transferToken,
@@ -96,7 +98,29 @@ export async function performWorkerBackup(config: OperationConfig, taskId: strin
         operationResult: {
           generated: true,
           integrityVerified: true,
-          transfer: { configured: true, verified: false },
+          transfer: { configured: true, driver: 'receiver', verified: false },
+          backupId: `${taskId}-${attempt}`,
+        },
+      })
+    }
+  } else if (config.backup.transferDriver === 's3') {
+    try {
+      transfer = {
+        configured: true,
+        ...(await transferBackupToS3(output, {
+          s3: config.backup.s3,
+          ownerId: config.backup.ownerId,
+          taskId: `${taskId}-${attempt}`,
+          manifest: verified.manifest,
+        })),
+      }
+    } catch {
+      throw Object.assign(new Error('S3 备份传输未通过校验'), {
+        operationCode: 'backup_transfer_failed',
+        operationResult: {
+          generated: true,
+          integrityVerified: true,
+          transfer: { configured: true, driver: 's3', verified: false },
           backupId: `${taskId}-${attempt}`,
         },
       })

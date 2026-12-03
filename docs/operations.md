@@ -26,6 +26,7 @@ node --env-file=../tixxin-private/worker.env src/backend/server-main/scripts/ope
 | 动作                                               | 语义                                              |
 | -------------------------------------------------- | ------------------------------------------------- |
 | `status`                                           | 始终只读，返回脱敏配置状态与控制版本              |
+| `check-transfer`                                   | 始终只读，核对异地备份传输配置与 S3 桶连通性      |
 | `enable --kind mail\|backup --revision <当前版本>` | 预览启用指定通道；执行需追加 `--apply`            |
 | `pause --kind mail\|backup --revision <当前版本>`  | 预览暂停指定通道；执行需追加 `--apply`            |
 | `schedule`                                         | 预览按当前 UTC 时间槽登记备份；执行需 `--apply`   |
@@ -75,8 +76,16 @@ SMTP 明确临时拒绝时有限退避，默认最多三次尝试；永久拒绝
 | `BACKUP_INTERVAL_MINUTES`   | 默认 1440，最小 1，按 UTC 时间槽去重               |
 | `BACKUP_EXECUTION_MODE`     | 默认 docker；生产 worker 使用 native               |
 | `BACKUP_POSTGRES_CONTAINER` | docker 模式使用的已核对本机 PostgreSQL 容器        |
-| `BACKUP_RETENTION_DAYS`     | 默认 30，仅清理本 owner 的过期产物                 |
-| `BACKUP_TRANSFER_URL/TOKEN` | 可选且成对设置；远端使用 HTTPS，token 至少 32 字符 |
+| `BACKUP_RETENTION_DAYS`        | 默认 30，仅清理本 owner 的过期产物                                                          |
+| `BACKUP_TRANSFER_DRIVER`       | 可选：`receiver`、`s3` 或 `none`；留空按已填项推断，不能同时配置两套                        |
+| `BACKUP_TRANSFER_URL/TOKEN`    | 自建接收器模式，成对设置；远端使用 HTTPS，token 至少 32 字符                                |
+| `BACKUP_S3_ENDPOINT`           | S3 兼容模式端点（如 `https://<account_id>.r2.cloudflarestorage.com`），仅接受 HTTPS         |
+| `BACKUP_S3_REGION`             | S3 区域，留空默认 `auto`（兼容 Cloudflare R2）                                              |
+| `BACKUP_S3_BUCKET`             | 目标存储桶名称                                                                              |
+| `BACKUP_S3_PREFIX`             | 对象路径前缀，留空默认 `backups`；填 `/` 存至桶根目录                                       |
+| `BACKUP_S3_ACCESS_KEY_ID`      | 访问密钥 ID（仅限该备份桶的最小权限密钥）                                                   |
+| `BACKUP_S3_SECRET_ACCESS_KEY`  | 访问密钥 Secret，不出现在任何接口响应或日志中                                               |
+| `BACKUP_S3_FORCE_PATH_STYLE`   | 默认 `true`（推荐，兼容 R2/MinIO）；需要虚拟主机风格时设为 `false`                          |
 
 docker 模式核对 loopback 数据库与容器映射。native 模式使用 PostgreSQL 16 客户端，与 API 连接同一 `DATABASE_URL`，媒体只读挂载；密码经环境提供，不拼入命令字符串，不需要宿主 Docker socket。
 
@@ -105,6 +114,18 @@ node --env-file=../tixxin-private/receiver.env src/backend/server-main/scripts/b
 只有 `--serve --apply` 才启动监听。异机部署放在受控 HTTPS 代理后，将 `/backups` 转发给接收器；客户端 `BACKUP_TRANSFER_URL` 指向该完整入口。token 不放在 URL 或日志里。
 
 发送每个数据库、媒体与清单文件时带长度和 SHA-256。接收器写入自有 staging，逐文件校验；complete 请求再验证整个备份并原子转入最终目录。发送端核对 owner、备份编号、清单摘要和总字节回执后，才报告传输完成。同编号同摘要可以重复确认，不覆盖不同字节的既有副本；错误认证、非法路径、摘要不符或缺文件均拒绝。中断留下未完成 staging，已有完整副本保持不变。
+
+## S3 / Cloudflare R2 异地备份
+
+不需要单独部署第二台接收服务器时，可把完整备份直传到 Cloudflare R2、AWS S3、MinIO 或其他 S3 兼容对象存储。传输由零依赖 AWS Signature V4 客户端执行，不引入额外运行时依赖：
+
+- **最小权限凭证（以 Cloudflare R2 为例）**：在 R2 创建专用备份桶（建议开启桶级生命周期规则管理远端过期副本），签发 **Object Read & Write** 权限且仅限定该单个桶的 API Token，取得 `Access Key ID`、`Secret Access Key` 与 S3 API 端点 `https://<account_id>.r2.cloudflarestorage.com`。
+- **端到端校验与原子提交**：本地生成并校验完整快照后，依次流式上传 `database.dump`、`media/*` 与 `manifest.json`（单文件达到 64 MiB 自动切换分片上传，失败自动中止残留分片），每个请求附带 `x-amz-content-sha256`；全部上传并 `HEAD` 核对 `manifest.json` 大小一致后，最后写入 `complete.json` 作为本次备份已完整落盘的标记。对象路径为 `<prefix>/<ownerId>/<backupId>/...`。
+- **只读连通性自检**：配置完成后可运行只读探针验证签名与桶访问权限（不写入任何对象）：
+  ```sh
+  node --env-file=../tixxin-private/worker.env src/backend/server-main/scripts/operations.mjs check-transfer
+  ```
+- **下载与独立恢复**：选取包含 `complete.json` 的 `<backupId>` 目录，将同级 `database.dump`、`manifest.json` 与 `media/` 下载到本机新目录后，照常执行 `full-backup.mjs verify` 与独立恢复流程，见[备份与恢复](backup-and-recovery.md#校验与独立恢复)。
 
 ## 恢复后启用
 

@@ -118,8 +118,16 @@ class EnvironmentVariables {
   @IsString() @IsOptional() BACKUP_POSTGRES_CONTAINER?: string
   @IsInt() @Min(1) @Max(525600) @IsOptional() BACKUP_INTERVAL_MINUTES: number = 1440
   @IsInt() @Min(1) @Max(3650) @IsOptional() BACKUP_RETENTION_DAYS: number = 30
+  @IsIn(['', 'none', 'receiver', 's3']) @IsOptional() BACKUP_TRANSFER_DRIVER?: string
   @IsString() @IsOptional() BACKUP_TRANSFER_URL?: string
   @IsString() @IsOptional() BACKUP_TRANSFER_TOKEN?: string
+  @IsString() @IsOptional() BACKUP_S3_ENDPOINT?: string
+  @IsString() @IsOptional() BACKUP_S3_REGION?: string
+  @IsString() @IsOptional() BACKUP_S3_BUCKET?: string
+  @IsString() @IsOptional() BACKUP_S3_PREFIX?: string
+  @IsString() @IsOptional() BACKUP_S3_ACCESS_KEY_ID?: string
+  @IsString() @IsOptional() BACKUP_S3_SECRET_ACCESS_KEY?: string
+  @IsIn(['', 'true', 'false']) @IsOptional() BACKUP_S3_FORCE_PATH_STYLE?: string
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
