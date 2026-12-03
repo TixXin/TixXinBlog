@@ -10,8 +10,9 @@ description: 使用 tixxin-blog CLI 安全向 TixXinBlog 写入文章草稿、�
 1. **默认草稿优先**：除非用户明确要求公开发布且 PAT 拥有对应 `*:publish` 权限，否则始终以默认草稿模式写入（`post create`、`moment create`、`flash create` 默认均为草稿）。
 2. **先对齐站内分类**：创建文章前先运行 `taxonomy list`，优先复用博主已有的专栏（`folder`）和标签（`tags`）。
 3. **长文附带预览链接**：创建文章草稿时加 `--preview-link`，将 7 天免登录预览链接交由博主审阅后再到后台发布。
-4. **可重试幂等**：自动化或脚本调用时始终携带确定性的 `--idempotency-key`（文章/闪念）或 `--request-id`（朋友圈 UUID v4），避免网络重试重复创建。
-5. **严禁泄露隐私与凭据**：提交前确认正文不含本机绝对路径、API Key、内网地址或未公开项目细节。
+4. **配图与封面优先用站内受管媒体**：为文章制作封面时，参考仓库技能 `.agents/skills/tixxin-cover-image/SKILL.md`（16:9、纯视觉无文字、重心略偏右、暗色克制编辑部风格），通过 `media upload` 上传后将返回的 `/api/v1/media/<uuid>.webp` 写入 `--cover`。
+5. **可重试幂等**：自动化或脚本调用时始终携带确定性的 `--idempotency-key`（文章/闪念）或 `--request-id`（朋友圈 UUID v4），避免网络重试重复创建。
+6. **严禁泄露隐私与凭据**：提交前确认正文不含本机绝对路径、API Key、内网地址或未公开项目细节。
 
 ## 凭据来源
 
