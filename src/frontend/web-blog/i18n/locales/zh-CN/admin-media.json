@@ -821,7 +821,42 @@
       "copy": "复制",
       "copied": "已复制",
       "copyFailed": "复制失败，请手动选中命令复制",
-      "viewOnGithub": "在 GitHub 查看"
+      "viewOnGithub": "在 GitHub 查看",
+      "webUpgrade": {
+        "button": "一键升级到 v{version}",
+        "confirmTitle": "确认将站点升级到 v{version}",
+        "confirmHint": "宿主机代理会先自动执行完整备份、拉取镜像、重建容器并验收入口，期间站点会短暂断连约 10–30 秒。",
+        "confirmHintMigration": "此版本包含数据库迁移。宿主机代理会先完整备份再执行迁移与重建，期间站点会短暂断连；若失败请按日志提示在服务器执行回退。",
+        "passwordLabel": "请输入当前管理员密码确认升级",
+        "passwordPlaceholder": "输入博主登录密码",
+        "confirmButton": "确认升级到 v{version}",
+        "submitting": "正在提交升级请求…",
+        "submitFailed": "升级请求未受理，请检查密码、代理状态或冷却期后重试",
+        "cancel": "取消",
+        "reconnecting": "服务正在重启切换到新版本，请稍候，页面会自动重连…",
+        "timedOut": "等待服务恢复超时（超过 5 分钟），请登录服务器运行 sudo tixxin status 与 sudo tixxin agent status 排查。",
+        "stageLabel": "当前阶段：{stage}",
+        "reload": "刷新后台页面",
+        "viewLogs": "查看升级日志（末尾 80 行）",
+        "state": {
+          "idle": "空闲",
+          "queued": "升级请求已排队，等待宿主机代理接手…",
+          "running": "正在升级站点…",
+          "succeeded": "站点已升级完成并验收通过",
+          "failed": "升级未完成，已保留故障现场"
+        },
+        "stage": {
+          "queued": "排队中",
+          "validating": "校验版本与冷却期",
+          "backup": "执行升级前完整备份",
+          "downloading": "下载并校验部署包",
+          "pulling-images": "拉取目标版本镜像",
+          "migrating": "执行数据库迁移",
+          "starting-application": "重建并启动服务",
+          "checking-entry": "验收入口与版本头",
+          "ready": "已完成"
+        }
+      }
     },
     "subscriptionSettings": {
       "title": "订阅设置",

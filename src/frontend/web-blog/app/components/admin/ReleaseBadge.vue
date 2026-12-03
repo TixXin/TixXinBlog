@@ -41,7 +41,23 @@
           </button>
         </header>
         <p class="release-dialog__status" role="status">{{ statusText }}</p>
-        <AdminReleaseList v-if="summary?.items.length" :items="summary.items" />
+        <AdminReleaseUpgradePanel
+          :status="upgrade.status.value"
+          :pending-target="pendingTarget"
+          :submitting="upgrade.submitting.value"
+          :reconnecting="upgrade.reconnecting.value"
+          :timed-out="upgrade.timedOut.value"
+          :submit-error="upgrade.submitError.value"
+          @confirm="confirmUpgrade"
+          @cancel="cancelUpgrade"
+        />
+        <AdminReleaseList
+          v-if="summary?.items.length"
+          :items="summary.items"
+          :web-upgrade-enabled="upgrade.enabled.value"
+          :web-upgrade-busy="upgrade.active.value || upgrade.submitting.value"
+          @request-upgrade="requestUpgrade"
+        />
         <p v-else-if="!loading" class="release-dialog__empty">{{ $t('admin-media.release.empty') }}</p>
         <footer class="release-dialog__footer">
           <span>{{ checkedText }}</span>
@@ -56,13 +72,16 @@
 </template>
 
 <script setup lang="ts">
+import type { ReleaseItem } from '~/features/release/types'
 import { siteDateTime } from '~/features/site/timeZone'
 
 const { t } = useI18n()
 const { summary, loading, failed, load } = useReleaseInfo()
+const upgrade = useWebUpgrade()
 const timeZone = useSiteTimeZone()
 const dialog = ref<HTMLDialogElement | null>(null)
 const opened = ref(false)
+const pendingTarget = ref<ReleaseItem | null>(null)
 
 onMounted(() => void load())
 
@@ -92,9 +111,24 @@ async function open() {
   opened.value = true
   await nextTick()
   dialog.value?.showModal()
+  void upgrade.loadStatus()
 }
 function close() {
+  pendingTarget.value = null
+  upgrade.stopPolling()
   dialog.value?.close()
+}
+function requestUpgrade(item: ReleaseItem) {
+  upgrade.submitError.value = ''
+  pendingTarget.value = item
+}
+function cancelUpgrade() {
+  pendingTarget.value = null
+  upgrade.submitError.value = ''
+}
+async function confirmUpgrade(payload: { version: string; password: string }) {
+  const ok = await upgrade.trigger(payload.version, payload.password, t('admin-media.release.webUpgrade.submitFailed'))
+  if (ok) pendingTarget.value = null
 }
 </script>
 

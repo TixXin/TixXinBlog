@@ -25,6 +25,26 @@ export interface ReleaseSummary {
   error: boolean
 }
 
+export type WebUpgradeState = 'idle' | 'queued' | 'running' | 'succeeded' | 'failed'
+
+export interface WebUpgradeStatus {
+  enabled: boolean
+  currentVersion: string | null
+  state: WebUpgradeState
+  stage: string
+  requestId: string | null
+  fromVersion: string | null
+  targetVersion: string | null
+  startedAt: string | null
+  updatedAt: string | null
+  finishedAt: string | null
+  lastSucceededAt: string | null
+  exitCode: number | null
+  cooldownRemainingSeconds: number
+  error: string | null
+  logTail: string
+}
+
 /** 一键安装站点的升级命令；版本号只来自 Release 列表，仍按格式校验后再拼接 */
 export function upgradeCommand(version: string): string {
   return /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version) ? `sudo tixxin update ${version}` : ''

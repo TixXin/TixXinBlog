@@ -821,7 +821,42 @@
       "copy": "Copy",
       "copied": "Copied",
       "copyFailed": "Copy failed. Select the command and copy it manually.",
-      "viewOnGithub": "View on GitHub"
+      "viewOnGithub": "View on GitHub",
+      "webUpgrade": {
+        "button": "Upgrade to v{version}",
+        "confirmTitle": "Confirm upgrade to v{version}",
+        "confirmHint": "The host agent will run a full backup, pull images, recreate containers and verify the site. Expect a brief 10–30 second interruption.",
+        "confirmHintMigration": "This release includes database migrations. The host agent will take a full backup before migrating and restarting; follow the log rollback instructions if it fails.",
+        "passwordLabel": "Enter your admin password to confirm",
+        "passwordPlaceholder": "Admin password",
+        "confirmButton": "Confirm upgrade to v{version}",
+        "submitting": "Submitting upgrade request…",
+        "submitFailed": "Upgrade request was rejected. Check your password, agent status or cooldown period.",
+        "cancel": "Cancel",
+        "reconnecting": "Services are restarting on the new release. Waiting to reconnect…",
+        "timedOut": "Timed out waiting for services to return after 5 minutes. Check sudo tixxin status and sudo tixxin agent status on the server.",
+        "stageLabel": "Current stage: {stage}",
+        "reload": "Reload admin",
+        "viewLogs": "View upgrade log (last 80 lines)",
+        "state": {
+          "idle": "Idle",
+          "queued": "Upgrade request queued for the host agent…",
+          "running": "Upgrading site…",
+          "succeeded": "Site upgraded and verified",
+          "failed": "Upgrade did not complete; state preserved"
+        },
+        "stage": {
+          "queued": "Queued",
+          "validating": "Validating version and cooldown",
+          "backup": "Taking pre-upgrade full backup",
+          "downloading": "Downloading and verifying package",
+          "pulling-images": "Pulling release images",
+          "migrating": "Running database migrations",
+          "starting-application": "Recreating and starting services",
+          "checking-entry": "Verifying entry and release header",
+          "ready": "Ready"
+        }
+      }
     },
     "subscriptionSettings": {
       "title": "Subscription settings",

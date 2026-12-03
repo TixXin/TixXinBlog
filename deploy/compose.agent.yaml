@@ -1,0 +1,9 @@
+# 后台一键升级通信目录挂载（由 sudo tixxin agent enable 开启，默认不加载）。
+# 不挂载 Docker socket；API 只能在 request/ 子目录写入请求，status.json 与 upgrade.log 由宿主机只读写入。
+services:
+  backend:
+    environment:
+      WEB_UPGRADE_ENABLED: 'true'
+      WEB_UPGRADE_DIRECTORY: /app/var/upgrade
+    volumes:
+      - ./var/upgrade:/app/var/upgrade

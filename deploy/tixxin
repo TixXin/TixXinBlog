@@ -97,6 +97,10 @@ compose_file_args() {
     proxy) printf '%s\n' -f "$TIXXIN_DIR/compose.production.yaml" -f "$TIXXIN_DIR/deploy/compose.proxy.yaml" ;;
     *) printf '%s\n' -f "$TIXXIN_DIR/compose.production.yaml" ;;
   esac
+  # 后台一键升级代理通信目录：仅在 tixxin agent enable 显式开启时加载。
+  if [ "$(env_get TIXXIN_WEB_UPGRADE_ENABLED)" = 'true' ] && [ -f "$TIXXIN_DIR/deploy/compose.agent.yaml" ]; then
+    printf '%s\n' -f "$TIXXIN_DIR/deploy/compose.agent.yaml"
+  fi
   # 站点自有覆盖（如 CPU、内存上限）：放在安装目录，不属于部署包，升级不会替换；最后加载，优先级最高。
   if [ -f "$TIXXIN_DIR/compose.override.yaml" ]; then printf '%s\n' -f "$TIXXIN_DIR/compose.override.yaml"; fi
 }
@@ -546,6 +550,8 @@ usage() {
   restart                重启 API、前端、入口（以及运行中的 worker）
   reset-password [--user 登录名]
                          重置管理员密码并撤销全部登录会话
+  agent <enable|disable|status>
+                         管理后台一键升级的宿主机 systemd 代理（仅限含 systemd 的 Linux，默认关闭）
   uninstall              仅限本机试用：删除容器、数据卷、网络与安装目录（含其中的备份）
   help                   显示本帮助
 
@@ -631,6 +637,7 @@ cmd_status() {
   if [ "$(env_get TIXXIN_MODE)" = 'local' ] && [ ! -f "$TIXXIN_DIR/local-ca.crt" ]; then export_local_ca || true; fi
   [ "$check_update" = 0 ] || report_update "$version"
   if [ -f "$TIXXIN_DIR/compose.override.yaml" ]; then info '站点覆盖：已加载 compose.override.yaml'; fi
+  if [ "$(env_get TIXXIN_WEB_UPGRADE_ENABLED)" = 'true' ]; then info '后台升级：已启用（tixxin agent status 查看）'; fi
   if [ "$(site_mode)" = proxy ]; then
     info "部署形态：外部反向代理（前端监听 $(proxy_origin)，不启动自带 HTTPS 入口）"
     if ! local_entry_once "$version"; then
@@ -1045,6 +1052,367 @@ on_first_start_failure() {
   } >&2
 }
 
+# ---------- 后台一键升级代理（systemd .path，不挂 Docker socket）----------
+
+readonly SEMVER_STRICT_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+readonly UUID_V4_PATTERN='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+readonly AGENT_COOLDOWN_SECONDS=600
+
+# SemVer 2.0.0 严格大于比较：$1 > $2 时返回 0，否则返回 1。
+semver_gt() {
+  awk -v a="$1" -v b="$2" '
+    function cmp_pre(pa, pb,   na, nb, i, n, xa, xb, da, db) {
+      if (pa == "" && pb == "") return 0
+      if (pa == "") return 1
+      if (pb == "") return -1
+      na = split(pa, xa, "."); nb = split(pb, xb, ".")
+      n = (na < nb ? na : nb)
+      for (i = 1; i <= n; i++) {
+        if (xa[i] == xb[i]) continue
+        da = (xa[i] ~ /^[0-9]+$/); db = (xb[i] ~ /^[0-9]+$/)
+        if (da && db) return (xa[i] + 0 > xb[i] + 0 ? 1 : -1)
+        if (da && !db) return -1
+        if (!da && db) return 1
+        return (xa[i] > xb[i] ? 1 : -1)
+      }
+      if (na == nb) return 0
+      return (na > nb ? 1 : -1)
+    }
+    BEGIN {
+      ia = index(a, "-"); ib = index(b, "-")
+      ma = (ia ? substr(a, 1, ia - 1) : a); pa = (ia ? substr(a, ia + 1) : "")
+      mb = (ib ? substr(b, 1, ib - 1) : b); pb = (ib ? substr(b, ib + 1) : "")
+      split(ma, x, "."); split(mb, y, ".")
+      for (i = 1; i <= 3; i++) {
+        if (x[i] + 0 > y[i] + 0) exit 0
+        if (x[i] + 0 < y[i] + 0) exit 1
+      }
+      exit (cmp_pre(pa, pb) > 0 ? 0 : 1)
+    }'
+}
+
+json_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/	/\\t/g' | tr '\n\r' '  '
+}
+
+json_extract_string() {
+  local file=$1 key=$2
+  awk -v key="$key" '
+    {
+      pattern = "\"" key "\"[[:space:]]*:[[:space:]]*\"([^\"]*)\""
+      if (match($0, pattern)) {
+        chunk = substr($0, RSTART, RLENGTH)
+        sub("^.*" key "\"[[:space:]]*:[[:space:]]*\"", "", chunk)
+        sub("\"$", "", chunk)
+        print chunk
+        exit
+      }
+    }
+  ' "$file"
+}
+
+agent_dir() { printf '%s/var/upgrade' "$TIXXIN_DIR"; }
+agent_unit_name() {
+  local sanitized
+  sanitized=$(project_name | tr -cs 'A-Za-z0-9_.-' '-')
+  printf 'tixxin-upgrade-%s' "${sanitized:-default}"
+}
+agent_systemd_dir() { printf '%s' "${TIXXIN_AGENT_SYSTEMD_DIR:-/etc/systemd/system}"; }
+
+agent_write_status() {
+  local dir status_file temp
+  local request_id=$1 state=$2 stage=$3 from_ver=$4 to_ver=$5 started_at=$6 finished_at=$7 last_ok=$8 exit_code=$9 error_msg=${10}
+  local now finished_json last_ok_json exit_json
+  dir=$(agent_dir)
+  status_file="$dir/status.json"
+  mkdir -p "$dir"
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  if [ -n "$finished_at" ]; then finished_json="\"$(json_escape "$finished_at")\""; else finished_json='null'; fi
+  if [ -n "$last_ok" ]; then last_ok_json="\"$(json_escape "$last_ok")\""; else last_ok_json='null'; fi
+  if [ -n "$exit_code" ]; then exit_json="$exit_code"; else exit_json='null'; fi
+  temp=$(mktemp "$dir/.status.XXXXXX")
+  cat > "$temp" << EOF
+{
+  "version": 1,
+  "requestId": "$(json_escape "$request_id")",
+  "state": "$(json_escape "$state")",
+  "stage": "$(json_escape "$stage")",
+  "fromVersion": "$(json_escape "$from_ver")",
+  "targetVersion": "$(json_escape "$to_ver")",
+  "startedAt": "$(json_escape "$started_at")",
+  "updatedAt": "$now",
+  "finishedAt": $finished_json,
+  "lastSucceededAt": $last_ok_json,
+  "exitCode": $exit_json,
+  "error": "$(json_escape "$error_msg")"
+}
+EOF
+  chmod 644 "$temp"
+  mv "$temp" "$status_file"
+}
+
+agent_read_last_succeeded_epoch() {
+  local stamp_file
+  stamp_file="$(agent_dir)/.last-succeeded-epoch"
+  if [ -f "$stamp_file" ] && [ ! -L "$stamp_file" ]; then
+    awk '/^[0-9]+$/ { print $1; exit }' "$stamp_file"
+  fi
+}
+
+agent_read_last_succeeded_iso() {
+  local status_file
+  status_file="$(agent_dir)/status.json"
+  if [ -f "$status_file" ] && [ ! -L "$status_file" ]; then
+    json_extract_string "$status_file" 'lastSucceededAt'
+  fi
+}
+
+agent_all_images_present() {
+  local version=$1 image
+  while IFS= read -r image; do
+    [ -n "$image" ] || return 1
+    docker image inspect "$image" > /dev/null 2>&1 || return 1
+  done < <(image_refs "$version")
+  return 0
+}
+
+agent_detect_stage() {
+  local line=$1 current_stage=$2
+  case $line in
+    *'完整备份'*) printf 'backup' ;;
+    *'下载部署包'* | *'SHA256'*) printf 'downloading' ;;
+    *'拉取镜像'*) printf 'pulling-images' ;;
+    *'执行数据库迁移'*) printf 'migrating' ;;
+    *'启动 API'*) printf 'starting-application' ;;
+    *'验收'*'入口'*) printf 'checking-entry' ;;
+    *) printf '%s' "$current_stage" ;;
+  esac
+}
+
+agent_sync_log_tail() {
+  local full_log=$1 tail_file temp
+  tail_file="$(agent_dir)/upgrade.log"
+  temp=$(mktemp "$(agent_dir)/.log.XXXXXX")
+  tail -n 80 "$full_log" > "$temp" 2> /dev/null || true
+  chmod 644 "$temp"
+  mv "$temp" "$tail_file"
+}
+
+agent_require_systemd() {
+  [ "$(uname -s)" = 'Linux' ] || fail '后台一键升级仅支持含 systemd 的 Linux 服务器；当前系统请继续使用命令行升级'
+  command -v systemctl > /dev/null 2>&1 || fail '未找到 systemctl；后台一键升级需要 systemd'
+  [ -d /run/systemd/system ] || [ -n "${TIXXIN_AGENT_SYSTEMD_DIR:-}" ] || fail '当前宿主机未运行 systemd'
+  [ "$(id -u)" -eq 0 ] || [ -n "${TIXXIN_AGENT_SYSTEMD_DIR:-}" ] || fail '启用或停用后台升级代理需要 root 权限（请使用 sudo）'
+}
+
+agent_prepare_dir() {
+  local dir
+  dir=$(agent_dir)
+  mkdir -p "$dir/request"
+  chmod 755 "$dir"
+  chmod 700 "$dir/request"
+  # backend 容器以 node（UID 1000）运行：仅 request/ 对容器可写，status.json 与 upgrade.log 只读。
+  if [ "$(id -u)" -eq 0 ]; then
+    chown 0:0 "$dir"
+    chown 1000:1000 "$dir/request"
+  fi
+  if [ ! -f "$dir/status.json" ]; then
+    agent_write_status '' 'idle' 'idle' "$(current_version)" '' '' '' '' '' ''
+  fi
+}
+
+agent_enable() {
+  agent_require_systemd
+  [ -f "$TIXXIN_DIR/deploy/compose.agent.yaml" ] || fail '缺少 deploy/compose.agent.yaml，请先更新部署包'
+  local unit unit_dir dir script_path
+  unit=$(agent_unit_name)
+  unit_dir=$(agent_systemd_dir)
+  dir=$(agent_dir)
+  script_path="$TIXXIN_DIR/deploy/tixxin"
+  agent_prepare_dir
+  mkdir -p "$unit_dir"
+  cat > "$unit_dir/$unit.path" << EOF
+[Unit]
+Description=Watch TixXinBlog web upgrade requests (${unit})
+
+[Path]
+PathExists=$dir/request/request.json
+Unit=$unit.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  cat > "$unit_dir/$unit.service" << EOF
+[Unit]
+Description=Run TixXinBlog web upgrade (${unit})
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+Environment=TIXXIN_DIR=$TIXXIN_DIR
+ExecStart=$script_path agent __run
+EOF
+  chmod 644 "$unit_dir/$unit.path" "$unit_dir/$unit.service"
+  if [ -z "${TIXXIN_AGENT_SYSTEMD_DIR:-}" ]; then
+    systemctl daemon-reload
+    systemctl enable --now "$unit.path"
+  fi
+  env_set TIXXIN_WEB_UPGRADE_ENABLED 'true'
+  if [ -z "${TIXXIN_AGENT_SKIP_COMPOSE:-}" ]; then
+    info '正在重建 backend 容器以挂载升级通信目录…'
+    compose up -d --no-build --pull never --wait --wait-timeout 300 backend
+  fi
+  info "后台一键升级代理已启用（systemd 单元：${unit}.path）。"
+  info '浏览器打开后台顶栏版本菜单即可发起升级（要求输入管理员密码二次确认，不挂载 Docker socket）。'
+}
+
+agent_disable() {
+  agent_require_systemd
+  local unit unit_dir dir
+  unit=$(agent_unit_name)
+  unit_dir=$(agent_systemd_dir)
+  dir=$(agent_dir)
+  if [ -z "${TIXXIN_AGENT_SYSTEMD_DIR:-}" ]; then
+    systemctl disable --now "$unit.path" 2> /dev/null || true
+    systemctl stop "$unit.service" 2> /dev/null || true
+  fi
+  rm -f "$unit_dir/$unit.path" "$unit_dir/$unit.service"
+  if [ -z "${TIXXIN_AGENT_SYSTEMD_DIR:-}" ]; then
+    systemctl daemon-reload
+  fi
+  rm -f "$dir/request/request.json"
+  env_set TIXXIN_WEB_UPGRADE_ENABLED 'false'
+  if [ -z "${TIXXIN_AGENT_SKIP_COMPOSE:-}" ]; then
+    info '正在重建 backend 容器以移除升级通信目录挂载…'
+    compose up -d --no-build --pull never --wait --wait-timeout 300 backend
+  fi
+  info "后台一键升级代理已停用（已移除 ${unit}.path 与挂载）。"
+}
+
+agent_status() {
+  local enabled unit dir
+  enabled=$(env_get TIXXIN_WEB_UPGRADE_ENABLED)
+  unit=$(agent_unit_name)
+  dir=$(agent_dir)
+  info "后台一键升级：$([ "$enabled" = 'true' ] && echo '已启用' || echo '未启用')"
+  info "systemd 单元：${unit}.path"
+  info "通信目录：${dir}"
+  if [ "$(uname -s)" = 'Linux' ] && command -v systemctl > /dev/null 2>&1 && [ -d /run/systemd/system ]; then
+    info "Path 状态：$(systemctl is-active "$unit.path" 2> /dev/null || echo 'inactive')"
+  fi
+  if [ -f "$dir/status.json" ]; then
+    info "最近状态：$(json_extract_string "$dir/status.json" 'state')（阶段：$(json_extract_string "$dir/status.json" 'stage')，目标：$(json_extract_string "$dir/status.json" 'targetVersion')）"
+  fi
+}
+
+agent_run() {
+  local dir req_file work_file request_id target current started_at finished_at last_ok last_epoch now_epoch
+  local full_log stage exit_code line detected
+  [ "$(env_get TIXXIN_WEB_UPGRADE_ENABLED)" = 'true' ] || return 0
+  dir=$(agent_dir)
+  req_file="$dir/request/request.json"
+  if [ ! -f "$req_file" ] || [ -L "$req_file" ]; then return 0; fi
+  # 先原子移出监听目录，避免 systemd PathExists 重复触发。
+  work_file="$dir/.processing-$(date -u +%Y%m%dT%H%M%SZ)-$$.json"
+  mv "$req_file" "$work_file" 2> /dev/null || return 0
+  chmod 600 "$work_file" 2> /dev/null || true
+
+  current=$(current_version)
+  started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  last_ok=$(agent_read_last_succeeded_iso)
+  request_id=$(json_extract_string "$work_file" 'requestId')
+  target=$(json_extract_string "$work_file" 'targetVersion')
+  rm -f "$work_file"
+
+  if ! printf '%s' "$request_id" | grep -Eq "$UUID_V4_PATTERN" ||
+    ! printf '%s' "$target" | grep -Eq "$SEMVER_STRICT_PATTERN"; then
+    finished_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    agent_write_status "${request_id:-invalid}" 'failed' 'validating' "$current" "$target" "$started_at" "$finished_at" "$last_ok" 1 '升级请求格式或版本号不合法'
+    return 1
+  fi
+  if ! semver_gt "$target" "$current"; then
+    finished_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    agent_write_status "$request_id" 'failed' 'validating' "$current" "$target" "$started_at" "$finished_at" "$last_ok" 1 '网页升级只允许升到更高版本，降级或同版本重装请在服务器命令行执行'
+    return 1
+  fi
+  last_epoch=$(agent_read_last_succeeded_epoch)
+  now_epoch=$(date +%s)
+  if [ -n "$last_epoch" ] && [ $((now_epoch - last_epoch)) -lt "$AGENT_COOLDOWN_SECONDS" ]; then
+    finished_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    agent_write_status "$request_id" 'failed' 'validating' "$current" "$target" "$started_at" "$finished_at" "$last_ok" 1 '距离上次成功升级不足 10 分钟，处于冷却期'
+    return 1
+  fi
+  if [ -d "$TIXXIN_DIR/.tixxin.lock" ]; then
+    finished_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    agent_write_status "$request_id" 'failed' 'validating' "$current" "$target" "$started_at" "$finished_at" "$last_ok" 1 '已有其他 tixxin 维护任务正在执行，请稍后重试'
+    return 1
+  fi
+
+  mkdir -p "$TIXXIN_DIR/logs"
+  full_log="$TIXXIN_DIR/logs/web-upgrade-$(date -u +%Y%m%dT%H%M%SZ)-${request_id}.log"
+  (umask 077 && : > "$full_log")
+  stage='backup'
+  agent_write_status "$request_id" 'running' "$stage" "$current" "$target" "$started_at" '' "$last_ok" '' ''
+
+  local update_cmd=("$TIXXIN_DIR/deploy/tixxin" update "$target" --yes)
+  if [ -n "${TIXXIN_AGENT_UPDATE_CMD:-}" ]; then
+    update_cmd=("$TIXXIN_AGENT_UPDATE_CMD" "$target")
+  elif agent_all_images_present "$target"; then
+    update_cmd+=(--no-pull)
+  fi
+
+  set +e
+  "${update_cmd[@]}" > "$full_log" 2>&1 &
+  local child_pid=$!
+  while kill -0 "$child_pid" 2> /dev/null; do
+    agent_sync_log_tail "$full_log"
+    line=$(tail -n 5 "$full_log" 2> /dev/null || true)
+    detected=$(agent_detect_stage "$line" "$stage")
+    if [ "$detected" != "$stage" ]; then
+      stage=$detected
+      agent_write_status "$request_id" 'running' "$stage" "$current" "$target" "$started_at" '' "$last_ok" '' ''
+    fi
+    sleep 1
+  done
+  wait "$child_pid"
+  exit_code=$?
+  set -e
+
+  agent_sync_log_tail "$full_log"
+  finished_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  if [ "$exit_code" -eq 0 ]; then
+    date +%s > "$dir/.last-succeeded-epoch"
+    chmod 600 "$dir/.last-succeeded-epoch"
+    agent_write_status "$request_id" 'succeeded' 'ready' "$current" "$target" "$started_at" "$finished_at" "$finished_at" 0 ''
+    return 0
+  fi
+  agent_write_status "$request_id" 'failed' "$stage" "$current" "$target" "$started_at" "$finished_at" "$last_ok" "$exit_code" "升级命令退出码 ${exit_code}，请查看日志并在必要时执行 sudo tixxin rollback ${current} --database-compatible"
+  return "$exit_code"
+}
+
+cmd_agent() {
+  local sub=${1:-status}
+  [ $# -gt 0 ] && shift
+  case $sub in
+    -h | --help | help)
+      cat << 'EOF'
+用法：tixxin agent <enable|disable|status>
+
+管理后台一键升级的宿主机 systemd 代理（不挂载 Docker socket）：
+  enable   在含 systemd 的 Linux 服务器上安装 .path/.service 单元，挂载通信目录并开启网页升级
+  disable  停用并移除 systemd 单元与挂载，恢复为仅命令行升级
+  status   查看当前启用状态、systemd 单元状态与最近一次升级结果
+EOF
+      return 0
+      ;;
+    enable) agent_enable "$@" ;;
+    disable) agent_disable "$@" ;;
+    status) agent_status "$@" ;;
+    __run) agent_run "$@" ;;
+    *) fail "未知 agent 子命令 $sub（支持 enable、disable、status）" ;;
+  esac
+}
+
 # 供 install.sh 在写好 .env 后调用：拉取镜像 → 启动数据库 → 迁移 → 启动全部服务 → 验收。
 cmd_first_start() {
   while [ $# -gt 0 ]; do
@@ -1083,6 +1451,7 @@ main() {
     rollback) cmd_rollback "$@" ;;
     restart) cmd_restart "$@" ;;
     reset-password) cmd_reset_password "$@" ;;
+    agent) cmd_agent "$@" ;;
     uninstall) cmd_uninstall "$@" ;;
     __first-start) cmd_first_start "$@" ;;
     *)

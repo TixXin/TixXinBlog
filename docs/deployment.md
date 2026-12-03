@@ -67,11 +67,23 @@ services:
 
 保存后执行 `sudo tixxin restart` 生效（重建 API、前端与运行中的 worker），再用 `docker stats` 核对。数据库不随 `restart` 重建，不建议给它设上限；确需设置时在安装目录执行 `docker compose` 前先 `tixxin backup`。内存上限过低会让服务被系统终止并反复重启，先按 `docker stats` 的实际占用留出余量。覆盖文件可以改动任何服务设置，只用于资源上限这类站点本地调整，不要在里面改镜像、端口或网络。
 
-#### 后台版本提示
+#### 后台版本提示与一键升级
 
 后台顶栏显示当前运行版本（来自 `RELEASE_VERSION`），点击打开版本列表：当前与最新版本、更新说明、是否含数据库迁移，以及比当前新的版本的升级命令（`sudo tixxin update <版本>`，复制后在服务器执行）。正式版站点只提示新的正式版，测试版站点同时提示测试版与正式版。
 
-版本列表由前端服务向 GitHub Releases 接口查询，成功缓存 6 小时、失败 30 分钟内不重试，浏览器只访问本站的 `/api/releases.json`。服务器访问不了 GitHub 时只显示当前版本；没有注入版本号的本机开发环境不查询。fork 可在前端容器设置 `NUXT_RELEASE_REPOSITORY=<所有者>/<仓库>`。后台不直接执行升级，原因与后续方向见 [待办](backlog.md)。
+版本列表由前端服务向 GitHub Releases 接口查询，成功缓存 6 小时、失败 30 分钟内不重试，浏览器只访问本站的 `/api/releases.json`。服务器访问不了 GitHub 时只显示当前版本；没有注入版本号的本机开发环境不查询。fork 可在前端容器设置 `NUXT_RELEASE_REPOSITORY=<所有者>/<仓库>`。
+
+在含 `systemd` 的 Linux 一键安装服务器上，可按需开启**后台一键升级**（默认关闭，不挂载 Docker socket）：
+
+```sh
+sudo tixxin agent enable   # 安装 systemd .path/.service 单元并挂载受限通信目录
+sudo tixxin agent status   # 查看启用状态、systemd 单元状态与最近一次升级结果
+sudo tixxin agent disable  # 停用并移除 systemd 单元与挂载，恢复为仅命令行升级
+```
+
+- **安全边界**：容器不接触 Docker socket。`backend` 仅能向 `<安装目录>/var/upgrade/request/request.json` 原子写入目标版本号，对 `status.json` 与 `upgrade.log` 为只读；宿主机 `systemd .path` 触发后由 root 移走请求文件、严格按 SemVer 校验目标版本高于当前版本并检查 10 分钟冷却与 `.tixxin.lock`，再调用既有 `tixxin update <版本> --yes`（若目标版本全部镜像已提前拉取到本机，自动附加 `--no-pull`），严格按退出码落盘成败。
+- **权限与审计**：接口 `GET/POST /admin/operations/upgrade` 仅限浏览器管理员会话调用（PAT 返回 403），发起升级必须现场输入当前管理员密码核验，并记录 `system.upgrade` 审计日志（不记录密码明文）。降级、同版本重装与回退仍在服务器命令行执行。
+- **重启窗口**：升级期间前端与 API 会短暂重启，后台弹窗自动容错重连并轮询 `/api/v1/ready` 与版本头，完成后提示刷新页面；若失败则保留现场并展示最近 80 行日志与回退指引。
 
 #### 面板应用包的约束
 

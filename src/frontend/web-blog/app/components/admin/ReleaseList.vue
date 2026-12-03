@@ -32,6 +32,17 @@
           }}</time>
         </summary>
         <div class="release-item__body">
+          <div v-if="item.newer && webUpgradeEnabled" class="release-item__web-upgrade">
+            <button
+              type="button"
+              class="release-item__upgrade-btn"
+              :disabled="webUpgradeBusy"
+              @click="$emit('requestUpgrade', item)"
+            >
+              <Icon name="lucide:arrow-up-circle" size="14" aria-hidden="true" />
+              {{ $t('admin-media.release.webUpgrade.button', { version: item.version }) }}
+            </button>
+          </div>
           <div v-if="item.newer" class="release-item__command">
             <p>{{ $t('admin-media.release.commandHint') }}</p>
             <div class="release-item__command-row">
@@ -60,7 +71,12 @@ import { siteDayKey } from '~/features/site/timeZone'
 import { upgradeCommand, type ReleaseItem } from '~/features/release/types'
 import { renderFlashMarkdown } from '~/utils/flashMarkdown'
 
-const props = defineProps<{ items: ReleaseItem[] }>()
+const props = defineProps<{
+  items: ReleaseItem[]
+  webUpgradeEnabled?: boolean
+  webUpgradeBusy?: boolean
+}>()
+defineEmits<{ requestUpgrade: [item: ReleaseItem] }>()
 const { t } = useI18n()
 const toast = useToast()
 const timeZone = useSiteTimeZone()
@@ -171,6 +187,27 @@ details[open] .release-item__chevron {
   flex-direction: column;
   gap: 0.75rem;
   padding: 0 0.75rem 0.875rem 2rem;
+}
+.release-item__web-upgrade {
+  margin-bottom: 0.625rem;
+}
+.release-item__upgrade-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.125rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.45rem;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: var(--interaction-cursor, pointer);
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
 }
 .release-item__command {
   padding: 0.625rem 0.75rem;

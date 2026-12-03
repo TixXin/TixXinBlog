@@ -128,6 +128,8 @@ class EnvironmentVariables {
   @IsString() @IsOptional() BACKUP_S3_ACCESS_KEY_ID?: string
   @IsString() @IsOptional() BACKUP_S3_SECRET_ACCESS_KEY?: string
   @IsIn(['', 'true', 'false']) @IsOptional() BACKUP_S3_FORCE_PATH_STYLE?: string
+  @IsIn(['', 'true', 'false']) @IsOptional() WEB_UPGRADE_ENABLED?: string
+  @IsString() @IsOptional() WEB_UPGRADE_DIRECTORY?: string
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {

@@ -18,4 +18,5 @@ export const systemAuditActionKeys: Readonly<Record<string, MessageKey>> = {
   'backup.execute': 'audit.action.backupExecute',
   'backup.repreview': 'audit.action.backupRepreview',
   'setup.complete': 'audit.action.setupComplete',
+  'system.upgrade': 'audit.action.systemUpgrade',
 }

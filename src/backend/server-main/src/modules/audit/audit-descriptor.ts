@@ -141,7 +141,10 @@ export function auditDescriptor(path: string, method: string) {
       action = 'taxonomy.write'
       resourceId = identifier(parts[3])
     } else if (resourceType === 'site') action = parts[2] === 'revisions' ? 'site.restore' : 'site.save'
-    else if (resourceType === 'backup') {
+    else if (resourceType === 'operations' && parts[2] === 'upgrade') {
+      resourceType = 'system-upgrade'
+      action = 'system.upgrade'
+    } else if (resourceType === 'backup') {
       resourceType = 'content-import'
       resourceId = identifier(parts[3])
       action =

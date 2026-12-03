@@ -4,8 +4,10 @@ import { NotificationController } from './notification.controller'
 import { NotificationService } from './notification.service'
 import { OperationsController } from './operations.controller'
 import { OperationsService } from './operations.service'
+import { WebUpgradeController } from './web-upgrade.controller'
+import { WebUpgradeService } from './web-upgrade.service'
 @Module({
-  controllers: [NotificationController, OperationsController],
-  providers: [NotificationService, OperationsService],
+  controllers: [NotificationController, OperationsController, WebUpgradeController],
+  providers: [NotificationService, OperationsService, WebUpgradeService],
 })
 export class OperationsModule {}
