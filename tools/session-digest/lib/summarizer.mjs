@@ -41,6 +41,8 @@ async function callAgyCli(llmConfig, userPrompt, env) {
   const prompt = `${SYSTEM_PROMPT}\n\n${userPrompt}\n\n请严格只输出上述单个 JSON 对象，不要附加任何解释或代码块标记。`
   const args = [
     '--disable-slash-commands',
+    '--effort',
+    String(llmConfig.effort || 'low'),
     '--print-timeout',
     `${timeoutSec}s`,
     ...(llmConfig.model ? ['--model', String(llmConfig.model)] : []),

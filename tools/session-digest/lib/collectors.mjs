@@ -66,14 +66,32 @@ function parseJsonlLines(filePath) {
   return items
 }
 
-export function collectClaudeSessions(rootDir, allowedWorkspaces, watermarks) {
+function candidateFilesByMtime(files, watermarks, prefix, cutoffMs, maxCandidates = 40) {
+  const ranked = []
+  for (const file of files) {
+    let mtime = 0
+    try {
+      const st = statSync(file)
+      // 跳过超过 32MB 的异常超大日志，防止内存飙升
+      if (st.size > 32 * 1024 * 1024) continue
+      mtime = st.mtimeMs
+    } catch {
+      continue
+    }
+    if (cutoffMs && mtime < cutoffMs) continue
+    const id = `${prefix}:${file}`
+    if ((watermarks[id] ?? 0) >= mtime) continue
+    ranked.push({ file, id, mtime })
+  }
+  ranked.sort((a, b) => b.mtime - a.mtime)
+  return ranked.slice(0, maxCandidates)
+}
+
+export function collectClaudeSessions(rootDir, allowedWorkspaces, watermarks, cutoffMs = 0) {
   const dir = expandHome(rootDir)
   const files = walkFiles(dir, (_, name) => name.endsWith('.jsonl'), [], 3)
   const sessions = []
-  for (const file of files) {
-    const mtime = statSync(file).mtimeMs
-    const id = `claude:${file}`
-    if ((watermarks[id] ?? 0) >= mtime) continue
+  for (const { file, id, mtime } of candidateFilesByMtime(files, watermarks, 'claude', cutoffMs)) {
     const entries = parseJsonlLines(file)
     let workspace = ''
     const turns = []
@@ -95,14 +113,11 @@ export function collectClaudeSessions(rootDir, allowedWorkspaces, watermarks) {
   return sessions
 }
 
-export function collectCodexSessions(rootDir, allowedWorkspaces, watermarks) {
+export function collectCodexSessions(rootDir, allowedWorkspaces, watermarks, cutoffMs = 0) {
   const dir = expandHome(rootDir)
   const files = walkFiles(dir, (_, name) => name.endsWith('.jsonl'), [], 5)
   const sessions = []
-  for (const file of files) {
-    const mtime = statSync(file).mtimeMs
-    const id = `codex:${file}`
-    if ((watermarks[id] ?? 0) >= mtime) continue
+  for (const { file, id, mtime } of candidateFilesByMtime(files, watermarks, 'codex', cutoffMs)) {
     const entries = parseJsonlLines(file)
     let workspace = ''
     const turns = []
@@ -150,14 +165,11 @@ function findAllowedWorkspaceInObject(value, allowedWorkspaces) {
   return ''
 }
 
-export function collectAntigravitySessions(rootDir, allowedWorkspaces, watermarks) {
+export function collectAntigravitySessions(rootDir, allowedWorkspaces, watermarks, cutoffMs = 0) {
   const dir = expandHome(rootDir)
   const files = walkFiles(dir, (full, name) => name === 'transcript.jsonl' && full.includes('logs'), [], 4)
   const sessions = []
-  for (const file of files) {
-    const mtime = statSync(file).mtimeMs
-    const id = `antigravity:${file}`
-    if ((watermarks[id] ?? 0) >= mtime) continue
+  for (const { file, id, mtime } of candidateFilesByMtime(files, watermarks, 'antigravity', cutoffMs)) {
     const entries = parseJsonlLines(file)
     let workspace = ''
     const turns = []
@@ -255,10 +267,12 @@ export function collectAndSanitizeSessions(config, state, { now = new Date() } =
   }
 
   const watermarks = state.watermarks ?? {}
+  const lookbackHours = config.lookbackHours ?? 48
+  const cutoffMs = lookbackHours > 0 ? now.getTime() - lookbackHours * 60 * 60 * 1000 : 0
   const rawSessions = [
-    ...collectClaudeSessions(config.sources?.claude, allowed, watermarks),
-    ...collectCodexSessions(config.sources?.codex, allowed, watermarks),
-    ...collectAntigravitySessions(config.sources?.antigravity, allowed, watermarks),
+    ...collectClaudeSessions(config.sources?.claude, allowed, watermarks, cutoffMs),
+    ...collectCodexSessions(config.sources?.codex, allowed, watermarks, cutoffMs),
+    ...collectAntigravitySessions(config.sources?.antigravity, allowed, watermarks, cutoffMs),
     ...collectCursorSessions(config.sources?.cursor, allowed, watermarks),
   ]
     .sort((a, b) => b.mtime - a.mtime)

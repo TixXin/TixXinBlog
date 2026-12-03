@@ -180,12 +180,25 @@ export async function runDigestCli(argv = process.argv.slice(2), deps = {}) {
   const { config } = loadDigestConfig(configPath)
   const state = loadDigestState(statePath)
 
+  const onProgress = (msg) => {
+    if (!asJson) process.stderr.write(`[digest] ${msg}\n`)
+  }
+
   if (group === 'run-now') {
-    const report = await runDigestPipeline({ config, state, dryRun, env, fetchImpl })
+    const report = await runDigestPipeline({ config, state, dryRun, env, fetchImpl, onProgress })
     if (!dryRun) saveDigestState(statePath, state)
+    const detailLines = (report.published ?? []).map((item) => {
+      if (item.kind === 'post') return `  - 文章草稿 #${item.id ?? '(dry-run)'}：${item.title ?? item.payload?.title}${item.previewUrl ? `\n    预览链接：${item.previewUrl}` : ''}`
+      if (item.kind === 'moment') return `  - 朋友圈（${item.status ?? item.payload?.status}）：${item.id ?? '(dry-run)'}`
+      return `  - 闪念（${(item.isDraft ?? item.payload?.isDraft) ? '草稿' : '已发布'}）：${item.id ?? '(dry-run)'}`
+    })
     emit(
       report,
-      `[${report.dateKey}] 决策：${report.decision}｜扫描会话：${report.sessionsScanned}｜产出：${report.published.length}｜安全拦截：${report.blockedIncidents.length}${report.reason ? `\n说明：${report.reason}` : ''}`,
+      [
+        `[${report.dateKey}] 决策：${report.decision}｜扫描会话：${report.sessionsScanned}｜产出：${report.published.length}｜安全拦截：${report.blockedIncidents.length}`,
+        ...(report.reason ? [`说明：${report.reason}`] : []),
+        ...detailLines,
+      ].join('\n'),
     )
     return 0
   }

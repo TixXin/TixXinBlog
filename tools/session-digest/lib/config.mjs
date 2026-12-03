@@ -32,6 +32,8 @@ export function createDefaultDigestConfig() {
       cursor: '~/Library/Application Support/Cursor/User/workspaceStorage',
     },
     includeGitLog: true,
+    /** 只扫描最近 N 小时内修改过的会话文件，避免首次全量读取历史大文件 */
+    lookbackHours: 48,
     maxSessionsPerRun: 12,
     maxCharsPerSession: 4000,
     maxTotalChars: 24000,

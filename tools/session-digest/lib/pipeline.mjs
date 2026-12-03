@@ -27,7 +27,11 @@ export async function runDigestPipeline({
   now = new Date(),
   env = process.env,
   fetchImpl = fetch,
+  onProgress,
 }) {
+  const log = typeof onProgress === 'function' ? onProgress : () => {}
+  const startedAt = Date.now()
+  log('1/3 正在按白名单采集并脱敏近期会话…')
   const collected = collectAndSanitizeSessions(config, state, { now })
   if (collected.skippedReason === 'empty_allowlist') {
     return {
@@ -41,7 +45,12 @@ export async function runDigestPipeline({
     }
   }
 
+  const collectSec = ((Date.now() - startedAt) / 1000).toFixed(1)
+  log(
+    `2/3 采集完成（${collectSec}s，有效会话 ${collected.sessions.length} 段，安全拦截 ${collected.blockedIncidents.length} 段），正在调用 ${config.llm?.provider ?? 'mock'} 总结…`,
+  )
   const dayCounts = { ...(state.dailyCounts?.[dateKey] ?? { post: 0, moment: 0, flash: 0 }) }
+  const summaryStart = Date.now()
   const summary = await summarizeSessions({
     sessions: collected.sessions,
     dateKey,
@@ -50,6 +59,8 @@ export async function runDigestPipeline({
     env,
     fetchImpl,
   })
+  const summarySec = ((Date.now() - summaryStart) / 1000).toFixed(1)
+  log(`3/3 总结完成（${summarySec}s，决策：${summary.decision}，待写入 ${summary.items.length} 条）…`)
 
   const published = []
   if (summary.decision === 'publish' && summary.items.length > 0) {
