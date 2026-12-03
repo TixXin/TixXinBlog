@@ -53,18 +53,21 @@ function printHelp() {
 async function checkBlogReachable(config, env, fetchImpl) {
   const url = (config.blog?.url || env.TIXXIN_BLOG_URL || '').replace(/\/+$/, '')
   if (!url) return true
-  try {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 5000)
+  for (const probe of ['/api/v1/site', '/health']) {
     try {
-      const res = await fetchImpl(`${url}/health`, { method: 'GET', signal: controller.signal })
-      return res.ok
-    } finally {
-      clearTimeout(timer)
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 5000)
+      try {
+        const res = await fetchImpl(`${url}${probe}`, { method: 'GET', signal: controller.signal })
+        if (res.ok) return true
+      } finally {
+        clearTimeout(timer)
+      }
+    } catch {
+      // 尝试下一个连通性探针路径。
     }
-  } catch {
-    return false
   }
+  return false
 }
 
 export async function runDigestCli(argv = process.argv.slice(2), deps = {}) {
