@@ -6,6 +6,26 @@
 
 ## [未发布]
 
+## [0.6.0-beta.1] - 2026-12-03
+
+### 升级说明
+
+- 测试版，不标记为最新版本：`install.sh` 与 `tixxin update` 默认仍取 0.5.3，需显式执行 `tixxin update 0.6.0-beta.1`
+- 环境文件与编排不变，内容包仍为 v20
+- 含一项数据库迁移（`20261203080000_add_admin_api_tokens`）：新增 `admin_api_token`（管理员个人访问令牌）与 `api_idempotency_record`（外部写入幂等记录）两张表，不改变既有业务表结构；个人访问令牌不进入内容包，完整备份恢复时自动吊销。
+
+### 新增
+
+- 后台「账号安全」页新增个人访问令牌（PAT）管理，支持按最小权限域签发（推荐“仅草稿与上传”预设）、一次性明文复制、查看最近使用时间与一键吊销。
+- 后端鉴权守卫兼容 `Bearer txb_...` 个人访问令牌：按路由白名单与 Scope 校验，仅草稿权限硬兜底禁止直发文章、朋友圈或闪念，高危与删除接口一律返回 403，操作写入审计日志且不记录明文凭据。
+- 新建文章（`POST /admin/posts`）与新建闪念（`POST /admin/flashes`）支持可选 `Idempotency-Key` 请求头，防止自动化脚本或定时重试重复创建内容。
+- 新增极薄命令行发布工具 `tools/tixxin-cli/`（`corepack pnpm blog:cli`）、配套 Agent Skill（`tixxin-publish`）与零依赖 stdio MCP Server（`corepack pnpm blog:mcp`），统一复用 PAT 鉴权、自动维护 `X-Content-Context` 与幂等键，默认以草稿写入并支持文章 7 天预览链接。
+- 新增与博客后端解耦的 Mac 本机 Agent 会话随机定时总结与发布器 `tools/session-digest/`（`corepack pnpm digest`），支持 Claude Code / Codex / Antigravity / Cursor 白名单增量采集、确定性密钥阻断与 PII 脱敏、防流水账价值路由、可插拔 LLM（含本机 `agy-cli` / `claude-cli` 零额外 Key 方案）与通知，以及兼容合盖休眠唤醒补跑的 `launchd` 随机时间调度。
+
+### 安全
+
+- 覆盖安全公告涉及的依赖版本（`cross-spawn`、`ws` 与 `tar`）。
+
 ## [0.5.3] - 2026-11-06
 
 ### 升级说明
