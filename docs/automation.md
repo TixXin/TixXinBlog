@@ -104,7 +104,14 @@ MCP Server 位于 [tools/tixxin-cli/mcp/server.mjs](../tools/tixxin-cli/mcp/serv
    - **严格目录白名单**：默认 `allowedWorkspaces: []`，未显式配置允许公开总结的项目路径前不扫描任何目录。
    - **确定性前置与发布前双道脱敏**：正则与高熵检测拦截私钥、API Key、JWT、Cookie、数据库连接串（命中直接阻断片段）；自动将本机路径、内网 IP、邮箱与手机号替换为安全占位符。
    - **分级发布**：文章始终仅写 `draft` 并附带 7 天预览链接；朋友圈和闪念默认同样 `draft`（仅当显式配置 `publish.allowDirectPublish` 且 PAT 具备对应 publish 权限才直发，并受每日条数上限约束）。
-3. **防流水账分流**：支持 OpenAI 兼容 / Anthropic / Gemini（及离线 `mock`）总结器；无高价值内容时静默 `skip`。
+3. **防流水账分流**：支持本机已登录的 **Antigravity CLI（`agy-cli`，零额外 API Key）**、`claude-cli`，以及 OpenAI 兼容 / Anthropic / Gemini（及离线 `mock`）总结器；无高价值内容时静默 `skip`。
+   ```json
+   "llm": {
+     "provider": "agy-cli",
+     "binPath": "~/.local/bin/agy",
+     "model": ""
+   }
+   ```
 4. **macOS `launchd` 随机时间调度**：每 15 分钟唤醒一次极轻 `scheduler tick`，比对当日随机生成的目标时间（默认 `19:00`–`23:30`）——未到点或今日已跑则毫秒级退出；合盖休眠错过目标时间后，唤醒联网自动补跑一次且依靠幂等键防重。
 
 ### 3 步快速启用

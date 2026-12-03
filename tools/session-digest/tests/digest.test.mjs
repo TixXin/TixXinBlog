@@ -82,14 +82,18 @@ test('4 类本机 Agent 会话合成采集、白名单隔离、增量游标与�
       ].join('\n'),
     )
 
-    // 3. Antigravity
+    // 3. Antigravity（真实 USER_INPUT / PLANNER_RESPONSE + tool_calls 路径推断工作区）
     const agyDir = join(dir, 'agy', 'conv-1', '.system_generated', 'logs')
     mkdirSync(agyDir, { recursive: true })
     writeFileSync(
       join(agyDir, 'transcript.jsonl'),
       [
-        JSON.stringify({ workspace: allowedWs, role: 'user', content: '设计个人博客 PAT 最小权限与草稿兜底' }),
-        JSON.stringify({ role: 'model', content: '采用白名单路由 + 草稿硬兜底策略，高危路由一律 403。' }),
+        JSON.stringify({ type: 'USER_INPUT', content: '设计个人博客 PAT 最小权限与草稿兜底' }),
+        JSON.stringify({
+          type: 'PLANNER_RESPONSE',
+          tool_calls: [{ name: 'read_file', args: { Path: join(allowedWs, 'README.md') } }],
+        }),
+        JSON.stringify({ type: 'PLANNER_RESPONSE', content: '采用白名单路由 + 草稿硬兜底策略，高危路由一律 403。' }),
       ].join('\n'),
     )
 
@@ -251,6 +255,31 @@ test('随机时间调度状态机（未到点 / 断网推迟 / 合盖唤醒补�
     assert.ok(plist.includes('<string>com.tixxin.session-digest</string>'))
     assert.ok(plist.includes('<integer>900</integer>'))
     assert.ok(plist.includes('<string>tick</string>'))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('agy-cli 本地总结器可解析带尾标输出的 JSON 响应', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tixxin-agy-cli-'))
+  try {
+    const fakeBin = join(dir, 'fake-agy.mjs')
+    writeFileSync(
+      fakeBin,
+      `#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify({decision:'publish',reason:'ok',items:[{kind:'flash',type:'idea',content:'通过 agy-cli 自动总结验证。',tags:['agy']}]}) + '\\n✓\\n')\n`,
+      { mode: 0o755 },
+    )
+    const config = createDefaultDigestConfig()
+    config.llm = { provider: 'agy-cli', binPath: fakeBin, timeoutSeconds: 15 }
+    const res = await summarizeSessions({
+      sessions: [{ agent: 'antigravity', project: 'TixXinBlog', text: '测试 agy-cli 集成总结。' }],
+      dateKey: '2026-12-03',
+      config,
+    })
+    assert.equal(res.decision, 'publish')
+    assert.equal(res.items.length, 1)
+    assert.equal(res.items[0].kind, 'flash')
+    assert.equal(res.items[0].payload.isDraft, true)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

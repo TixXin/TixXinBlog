@@ -1,9 +1,14 @@
 /**
  * @file summarizer.mjs
- * @description 可插拔 LLM 总结与防流水账路由：支持 OpenAI-compatible / Anthropic / Gemini / mock，二次安全脱敏、每日限额与确定性幂等键。
+ * @description 可插拔 LLM 总结与防流水账路由：支持 agy-cli / claude-cli / OpenAI-compatible / Anthropic / Gemini / mock，二次安全脱敏、每日限额与确定性幂等键。
  */
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { promisify } from 'node:util'
+import { expandHome } from './config.mjs'
 import { scanAndRedact } from './redactor.mjs'
+
+const execFileAsync = promisify(execFile)
 
 const SYSTEM_PROMPT = [
   '你是单博主技术博客的内容编辑助手。你会收到脱敏后的当日 AI 编程/研发会话摘要。',
@@ -16,14 +21,51 @@ const SYSTEM_PROMPT = [
   '严格只输出合法 JSON：{"decision":"skip"|"publish","reason":"...","items":[{"kind":"post"|"moment"|"flash","title":"...","summary":"...","content":"...","tags":[],"topics":[],"type":"memo","mood":""}]}',
 ].join('\n')
 
+function stripAnsi(text) {
+  return String(text ?? '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+}
+
 function extractJsonObject(rawText) {
-  const trimmed = String(rawText ?? '').trim()
+  const trimmed = stripAnsi(rawText).trim()
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i)
   const candidate = fenced ? fenced[1].trim() : trimmed
   const start = candidate.indexOf('{')
   const end = candidate.lastIndexOf('}')
   if (start === -1 || end === -1 || end <= start) throw new Error('模型输出中未找到有效 JSON 对象')
   return JSON.parse(candidate.slice(start, end + 1))
+}
+
+async function callAgyCli(llmConfig, userPrompt, env) {
+  const bin = expandHome(llmConfig.binPath || '~/.local/bin/agy')
+  const timeoutSec = Number(llmConfig.timeoutSeconds || 180)
+  const prompt = `${SYSTEM_PROMPT}\n\n${userPrompt}\n\n请严格只输出上述单个 JSON 对象，不要附加任何解释或代码块标记。`
+  const args = [
+    '--disable-slash-commands',
+    '--print-timeout',
+    `${timeoutSec}s`,
+    ...(llmConfig.model ? ['--model', String(llmConfig.model)] : []),
+    '-p',
+    prompt,
+  ]
+  const { stdout } = await execFileAsync(bin, args, {
+    env,
+    timeout: (timeoutSec + 15) * 1000,
+    maxBuffer: 4 * 1024 * 1024,
+  })
+  return extractJsonObject(stdout)
+}
+
+async function callClaudeCli(llmConfig, userPrompt, env) {
+  const bin = expandHome(llmConfig.binPath || '~/.local/bin/claude')
+  const timeoutSec = Number(llmConfig.timeoutSeconds || 180)
+  const prompt = `${SYSTEM_PROMPT}\n\n${userPrompt}\n\n请严格只输出上述单个 JSON 对象。`
+  const args = ['-p', prompt, ...(llmConfig.model ? ['--model', String(llmConfig.model)] : [])]
+  const { stdout } = await execFileAsync(bin, args, {
+    env,
+    timeout: timeoutSec * 1000,
+    maxBuffer: 4 * 1024 * 1024,
+  })
+  return extractJsonObject(stdout)
 }
 
 function deterministicUuidV4(seed) {
@@ -152,6 +194,8 @@ export async function summarizeSessions({ sessions, dateKey, config, dailyCounts
   const provider = config.llm?.provider ?? 'mock'
   let raw
   if (provider === 'mock') raw = runMockSummarizer(sessions, dateKey)
+  else if (provider === 'agy-cli') raw = await callAgyCli(config.llm, userPrompt, env)
+  else if (provider === 'claude-cli') raw = await callClaudeCli(config.llm, userPrompt, env)
   else if (provider === 'anthropic') raw = await callAnthropic(config.llm, userPrompt, env, fetchImpl)
   else if (provider === 'gemini') raw = await callGemini(config.llm, userPrompt, env, fetchImpl)
   else raw = await callOpenAiCompatible(config.llm, userPrompt, env, fetchImpl)

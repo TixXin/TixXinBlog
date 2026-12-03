@@ -123,6 +123,33 @@ export function collectCodexSessions(rootDir, allowedWorkspaces, watermarks) {
   return sessions
 }
 
+function findAllowedWorkspaceInObject(value, allowedWorkspaces) {
+  if (!value) return ''
+  if (typeof value === 'string') {
+    for (const allowed of allowedWorkspaces) {
+      const expanded = expandHome(allowed).replace(/\/+$/, '')
+      if (expanded && (value === expanded || value.includes(`${expanded}/`) || value.includes(`${expanded}"`) || value.includes(`${expanded}'`))) {
+        return expanded
+      }
+    }
+    return ''
+  }
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      const hit = findAllowedWorkspaceInObject(entry, allowedWorkspaces)
+      if (hit) return hit
+    }
+    return ''
+  }
+  if (typeof value === 'object') {
+    for (const entry of Object.values(value)) {
+      const hit = findAllowedWorkspaceInObject(entry, allowedWorkspaces)
+      if (hit) return hit
+    }
+  }
+  return ''
+}
+
 export function collectAntigravitySessions(rootDir, allowedWorkspaces, watermarks) {
   const dir = expandHome(rootDir)
   const files = walkFiles(dir, (full, name) => name === 'transcript.jsonl' && full.includes('logs'), [], 4)
@@ -137,12 +164,17 @@ export function collectAntigravitySessions(rootDir, allowedWorkspaces, watermark
     for (const item of entries) {
       if (!workspace) {
         const candidate = item.workspace || item.cwd || (Array.isArray(item.workspaces) ? item.workspaces[0] : '')
-        if (typeof candidate === 'string') workspace = candidate
+        if (typeof candidate === 'string' && candidate) workspace = candidate
+        else if (Array.isArray(item.tool_calls)) workspace = findAllowedWorkspaceInObject(item.tool_calls, allowedWorkspaces)
       }
       const role = item.role ?? item.author ?? item.type
-      if (role === 'user' || role === 'assistant' || role === 'model') {
+      if (role === 'user' || role === 'USER_INPUT') {
         const text = extractText(item.content ?? item.text ?? item.message)
-        const line = compactTurn(role === 'user' ? '用户' : '助手', text)
+        const line = compactTurn('用户', text)
+        if (line) turns.push(line)
+      } else if (role === 'assistant' || role === 'model' || role === 'PLANNER_RESPONSE') {
+        const text = extractText(item.content ?? item.text ?? item.message)
+        const line = compactTurn('助手', text)
         if (line) turns.push(line)
       }
     }
