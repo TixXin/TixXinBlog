@@ -14,6 +14,8 @@ export const auditMessages = defineMessages({
   'audit.action.authRefreshReuse': { zh: '刷新令牌重放并撤销会话', en: 'Refresh token replay; session revoked' },
   'audit.action.sessionRevoke': { zh: '撤销会话', en: 'Revoke session' },
   'audit.action.sessionOthers': { zh: '撤销其他会话', en: 'Revoke other sessions' },
+  'audit.action.tokenCreate': { zh: '创建 API 令牌', en: 'Create API token' },
+  'audit.action.tokenRevoke': { zh: '吊销 API 令牌', en: 'Revoke API token' },
   'audit.action.postCreate': { zh: '新建文章', en: 'Create post' },
   'audit.action.postUpdate': { zh: '保存文章', en: 'Save post' },
   'audit.action.postPreviewLink': { zh: '生成草稿预览链接', en: 'Create draft preview link' },
@@ -153,6 +155,8 @@ export const auditMessages = defineMessages({
   'audit.field.logoUrl': { zh: '友链外部头像', en: 'Friend link external avatar' },
   'audit.field.isFeatured': { zh: '推荐状态', en: 'Featured state' },
   'audit.field.rules': { zh: '友链规则', en: 'Friend link rules' },
+  'audit.field.scopes': { zh: '权限域', en: 'Scopes' },
+  'audit.field.expiresInDays': { zh: '有效天数', en: 'Expiry days' },
   // 操作者名称：admin 与 cli 也会以中文写入 actor_name，列表在 audit.actor. 前缀下反查
   'audit.actor.admin': { zh: '管理员', en: 'Administrator' },
   'audit.actor.cli': { zh: '服务器命令行', en: 'Server command line' },

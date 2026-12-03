@@ -12,4 +12,6 @@ export const authAuditActionKeys: Readonly<Record<string, MessageKey>> = {
   'auth.refresh-reuse': 'audit.action.authRefreshReuse',
   'session.revoke': 'audit.action.sessionRevoke',
   'session.others': 'audit.action.sessionOthers',
+  'token.create': 'audit.action.tokenCreate',
+  'token.revoke': 'audit.action.tokenRevoke',
 }

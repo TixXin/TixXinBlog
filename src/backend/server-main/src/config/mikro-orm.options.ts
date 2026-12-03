@@ -13,6 +13,8 @@ import { defineConfig } from '@mikro-orm/postgresql'
 import { SeedManager } from '@mikro-orm/seeder'
 import { AdminUser } from '../entities/admin-user.entity'
 import { AdminSession } from '../entities/admin-session.entity'
+import { AdminApiToken } from '../entities/admin-api-token.entity'
+import { ApiIdempotencyRecord } from '../entities/api-idempotency-record.entity'
 import { AuditEntry } from '../entities/audit-entry.entity'
 import { ContentContext } from '../entities/content-context.entity'
 import { ContentImport } from '../entities/content-import.entity'
@@ -89,6 +91,8 @@ const ORM_ENTITIES = [
   SiteSettingsRevision,
   AdminUser,
   AdminSession,
+  AdminApiToken,
+  ApiIdempotencyRecord,
   AuditEntry,
   ContentContext,
   ContentImport,

@@ -49,6 +49,17 @@
           </button>
         </fieldset>
       </form>
+      <AdminApiTokens
+        :items="apiTokens.items.value"
+        :pending="apiTokens.pending.value"
+        :error="apiTokens.error.value"
+        :created-token="apiTokens.createdToken.value"
+        :disabled="pending || !isLoggedIn"
+        @load="apiTokens.load"
+        @create="apiTokens.create"
+        @revoke="apiTokens.revoke"
+        @clear-created="apiTokens.clearCreated"
+      />
       <AdminActiveSessions
         :items="sessions.items.value"
         :total="sessions.total.value"
@@ -71,6 +82,7 @@ const auth = useCurrentUser()
 const { isLoggedIn } = auth
 const api = useAdminApi()
 const sessions = useAdminSessions()
+const apiTokens = useAdminApiTokens()
 const { success } = useToast()
 const profile = ref<{ username: string; lastLoginAt?: string } | null>(null)
 const pending = ref(false)
@@ -115,11 +127,12 @@ async function changePassword() {
   }
 }
 onMounted(async () => {
-  if (await auth.restore()) await Promise.all([load(), sessions.load()])
+  if (await auth.restore()) await Promise.all([load(), sessions.load(), apiTokens.load()])
   else await navigateTo({ path: '/admin/login', query: { next: '/admin/account' } })
 })
 onBeforeUnmount(() => {
   currentPassword.value = newPassword.value = confirmation.value = ''
+  apiTokens.clearCreated()
 })
 </script>
 <style scoped lang="scss">

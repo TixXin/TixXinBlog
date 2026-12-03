@@ -33,6 +33,15 @@ export const authMessages = defineMessages({
   },
   'auth.currentSessionInvalid': { zh: '当前会话已失效', en: 'The current session is no longer valid' },
   'auth.sessionNotFound': { zh: '会话不存在', en: 'Session not found' },
+  'auth.apiTokenNotFound': { zh: 'API 令牌不存在', en: 'API token not found' },
+  'auth.apiTokenLimitReached': {
+    zh: '有效 API 令牌数量已达上限（最多 50 个），请先吊销不再使用的令牌',
+    en: 'Maximum number of active API tokens reached (50). Revoke an unused token first.',
+  },
+  'auth.apiTokenBrowserOnly': {
+    zh: '管理 API 令牌只能在网页管理员会话中执行',
+    en: 'API tokens can only be managed from a browser admin session',
+  },
   // 设备名片段：会话的 deviceLabel 以中文持久化，列表接口按请求语言逐段翻译。
   'auth.unknownSystem': { zh: '未知系统', en: 'Unknown OS' },
   'auth.unknownClient': { zh: '未知客户端', en: 'Unknown client' },

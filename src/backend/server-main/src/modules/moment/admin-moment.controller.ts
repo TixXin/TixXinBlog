@@ -1,6 +1,20 @@
 /** @file admin-moment.controller.ts @description 博主朋友圈管理与评论审核，权限由服务器认证守卫确定 */
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common'
 import { AdminAuthGuard } from '../../common/guards/admin-auth.guard'
+import type { AuthedApiToken } from '../../common/guards/admin-auth.guard'
+import { msg } from '../../common/i18n'
 import { CurrentAdmin } from '../../common/decorators/current-admin.decorator'
 import { VisitorIdHash } from '../../common/decorators/visitor-id.decorator'
 import {
@@ -45,7 +59,15 @@ export class AdminMomentController {
     return this.write.save(null, body)
   }
   @Patch(':id')
-  update(@Param('id') id: string, @Body() body: SaveMomentDto) {
+  async update(
+    @Param('id') id: string,
+    @Body() body: SaveMomentDto,
+    @CurrentAdmin() admin?: { authType?: 'session' | 'api_token'; apiToken?: AuthedApiToken },
+  ) {
+    if (admin?.authType === 'api_token' && !admin.apiToken?.scopes.includes('moments:publish')) {
+      const current = await this.read.detail(id, '', true)
+      if (current.status !== 'draft') throw new ForbiddenException(msg('common.apiTokenPublishDenied'))
+    }
     return this.write.save(id, body)
   }
   @Delete(':id')

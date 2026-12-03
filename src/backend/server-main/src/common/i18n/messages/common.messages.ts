@@ -15,6 +15,32 @@ export const commonMessages = defineMessages({
   'common.bearerMissing': { zh: '未鉴权:缺少 Bearer token', en: 'Not authenticated: missing Bearer token' },
   'common.accessTokenExpired': { zh: 'Access token 已过期', en: 'Access token has expired' },
   'common.accessTokenInvalid': { zh: 'Access token 非法', en: 'Invalid access token' },
+  'common.apiTokenInvalid': { zh: 'API 令牌无效或已吊销', en: 'API token is invalid or revoked' },
+  'common.apiTokenExpired': { zh: 'API 令牌已过期', en: 'API token has expired' },
+  'common.apiTokenRouteDenied': {
+    zh: 'API 令牌不允许访问该高危或受限管理接口',
+    en: 'API tokens are not allowed to access this restricted admin endpoint',
+  },
+  'common.apiTokenScopeDenied': {
+    zh: 'API 令牌缺少执行此操作所需的权限域',
+    en: 'API token lacks the required scope for this action',
+  },
+  'common.apiTokenPublishDenied': {
+    zh: '当前 API 令牌仅允许写入草稿，禁止直接发布或变更已发布内容',
+    en: 'This API token only allows drafts and cannot publish or modify published content',
+  },
+  'common.idempotencyKeyInvalid': {
+    zh: 'Idempotency-Key 格式不合法，仅允许 1–128 位可打印 ASCII 字符',
+    en: 'Invalid Idempotency-Key header: use 1–128 printable ASCII characters',
+  },
+  'common.idempotencyConflict': {
+    zh: '相同的 Idempotency-Key 已用于不同的提交内容，请核对后更换键',
+    en: 'This Idempotency-Key was already used with a different payload',
+  },
+  'common.idempotencyDeleted': {
+    zh: '该 Idempotency-Key 对应的内容已删除，不能通过重放恢复',
+    en: 'The resource created with this Idempotency-Key has been deleted and cannot be replayed',
+  },
   'common.sessionCheckUnavailable': {
     zh: '登录状态暂时无法校验，请稍后重试',
     en: 'Your sign-in status cannot be verified right now. Please try again later.',

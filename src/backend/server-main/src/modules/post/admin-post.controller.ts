@@ -6,7 +6,9 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
+  Headers,
   Param,
   ParseIntPipe,
   ParseUUIDPipe,
@@ -16,6 +18,8 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import { AdminAuthGuard } from '../../common/guards/admin-auth.guard'
+import type { AuthedApiToken } from '../../common/guards/admin-auth.guard'
+import { msg } from '../../common/i18n'
 import { AdminPostService } from './admin-post.service'
 import { ExpectedPostRevisionDto, QueryAdminPostsDto, SavePostDto } from './dto/save-post.dto'
 import { PostRevisionsService } from './post-revisions.service'
@@ -84,11 +88,19 @@ export class AdminPostController {
     return this.posts.detail(id)
   }
   @Post()
-  create(@Body() body: SavePostDto) {
-    return this.posts.save(null, body)
+  create(@Body() body: SavePostDto, @Headers('idempotency-key') idempotencyKey?: string) {
+    return this.posts.createWithIdempotency(body, idempotencyKey)
   }
   @Patch(':id')
-  update(@Param('id', ParseIntPipe) id: number, @Body() body: SavePostDto) {
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: SavePostDto,
+    @CurrentAdmin() admin?: { authType?: 'session' | 'api_token'; apiToken?: AuthedApiToken },
+  ) {
+    if (admin?.authType === 'api_token' && !admin.apiToken?.scopes.includes('posts:publish')) {
+      const current = await this.posts.detail(id)
+      if (current.status !== 'draft') throw new ForbiddenException(msg('common.apiTokenPublishDenied'))
+    }
     return this.posts.save(id, body)
   }
   @Delete(':id')

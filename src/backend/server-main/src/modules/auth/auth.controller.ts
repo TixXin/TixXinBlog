@@ -142,8 +142,25 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(AdminAuthGuard)
-  me(@CurrentAdmin() admin: { id: string }): Promise<{ id: string; username: string; lastLoginAt?: string }> {
-    return this.authService.getMe(admin.id)
+  async me(
+    @CurrentAdmin()
+    admin: {
+      id: string
+      authType?: 'session' | 'api_token'
+      apiToken?: { id: string; name: string; prefix: string; scopes: string[]; expiresAt: string | null }
+    },
+  ): Promise<{
+    id: string
+    username: string
+    lastLoginAt?: string
+    authType?: 'api_token'
+    token?: { id: string; name: string; prefix: string; scopes: string[]; expiresAt: string | null }
+  }> {
+    const profile = await this.authService.getMe(admin.id)
+    if (admin.authType === 'api_token' && admin.apiToken) {
+      return { ...profile, authType: 'api_token', token: admin.apiToken }
+    }
+    return profile
   }
   @Post('password')
   @HttpCode(HttpStatus.OK)

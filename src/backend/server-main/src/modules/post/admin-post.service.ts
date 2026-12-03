@@ -26,6 +26,7 @@ import { lockMedia, synchronizeMediaReferences } from '../media/media-references
 import { validateContentRelations } from '../content-relations/content-relations'
 import type { ContentRelation } from '../../common/types/content-relation'
 import { msg, zh } from '../../common/i18n'
+import { executeIdempotentCreate } from '../../common/idempotency/api-idempotency'
 
 @Injectable()
 export class AdminPostService {
@@ -113,6 +114,28 @@ export class AdminPostService {
       await this.revisions.record(em, post, zh('post.revisionReason.restoreDraft'))
       await em.flush()
       return { ok: true }
+    })
+  }
+
+  async createWithIdempotency(input: SavePostDto, idempotencyKey?: string) {
+    return executeIdempotentCreate({
+      em: this.em,
+      scope: 'post:create',
+      rawKey: idempotencyKey,
+      payload: input,
+      create: async () => {
+        const result = await this.save(null, input)
+        return { resourceId: String(result.id), result }
+      },
+      loadExisting: async (resourceId) => {
+        try {
+          const detail = await this.detail(Number(resourceId))
+          return detail.deletedAt ? null : detail
+        } catch (error) {
+          if (error instanceof NotFoundException) return null
+          throw error
+        }
+      },
     })
   }
 

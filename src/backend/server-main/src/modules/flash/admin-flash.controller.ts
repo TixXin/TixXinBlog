@@ -2,7 +2,22 @@
  * @file admin-flash.controller.ts
  * @description 闪念管理入口：真实管理员才能创建、编辑、归档及删除，并审核闪念评论（单条与批量）
  */
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  Headers,
+  NotFoundException,
+  Optional,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common'
+import { EntityManager } from '@mikro-orm/postgresql'
 import { Transform, Type } from 'class-transformer'
 import {
   ArrayMaxSize,
@@ -19,6 +34,10 @@ import {
   ValidateIf,
 } from 'class-validator'
 import { AdminAuthGuard } from '../../common/guards/admin-auth.guard'
+import type { AuthedApiToken } from '../../common/guards/admin-auth.guard'
+import { CurrentAdmin } from '../../common/decorators/current-admin.decorator'
+import { executeIdempotentCreate } from '../../common/idempotency/api-idempotency'
+import { msg } from '../../common/i18n'
 import { VisitorIdHash } from '../../common/decorators/visitor-id.decorator'
 import { FLASH_TYPES } from '../../entities/flash-note.entity'
 import type { FlashType } from '../../entities/flash-note.entity'
@@ -71,6 +90,7 @@ export class AdminFlashController {
   constructor(
     private readonly flashes: AdminFlashService,
     private readonly comments: AdminFlashCommentService,
+    @Optional() private readonly em?: EntityManager,
   ) {}
   // 评论静态路由须先于 :id 声明，避免 comments 被当作闪念编号。
   @Get('comments')
@@ -90,15 +110,41 @@ export class AdminFlashController {
     return this.flashes.list(query, visitor)
   }
   @Post()
-  create(@Body() body: SaveFlashDto) {
-    return this.flashes.save(null, body)
+  async create(@Body() body: SaveFlashDto, @Headers('idempotency-key') idempotencyKey?: string) {
+    if (!this.em) return this.flashes.save(null, body)
+    return executeIdempotentCreate({
+      em: this.em,
+      scope: 'flash:create',
+      rawKey: idempotencyKey,
+      payload: body,
+      create: async () => {
+        const result = await this.flashes.save(null, body)
+        return { resourceId: result.id, result }
+      },
+      loadExisting: async (resourceId) => {
+        try {
+          return await this.flashes.detail(resourceId)
+        } catch (error) {
+          if (error instanceof NotFoundException) return null
+          throw error
+        }
+      },
+    })
   }
   @Get(':id')
   detail(@Param('id') id: string) {
     return this.flashes.detail(id)
   }
   @Patch(':id')
-  update(@Param('id') id: string, @Body() body: SaveFlashDto) {
+  async update(
+    @Param('id') id: string,
+    @Body() body: SaveFlashDto,
+    @CurrentAdmin() admin?: { authType?: 'session' | 'api_token'; apiToken?: AuthedApiToken },
+  ) {
+    if (admin?.authType === 'api_token' && !admin.apiToken?.scopes.includes('flashes:publish')) {
+      const current = await this.flashes.detail(id)
+      if (!current.isDraft || current.isArchived) throw new ForbiddenException(msg('common.apiTokenPublishDenied'))
+    }
     return this.flashes.save(id, body)
   }
   @Delete(':id')

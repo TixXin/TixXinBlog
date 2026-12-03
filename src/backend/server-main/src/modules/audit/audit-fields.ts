@@ -80,6 +80,8 @@ export const fields: Readonly<Record<string, MessageKey>> = {
   logoUrl: 'audit.field.logoUrl',
   isFeatured: 'audit.field.isFeatured',
   rules: 'audit.field.rules',
+  scopes: 'audit.field.scopes',
+  expiresInDays: 'audit.field.expiresInDays',
 }
 
 let fieldKeysByLabel: Map<string, MessageKey> | undefined

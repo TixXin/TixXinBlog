@@ -1,6 +1,6 @@
 /**
  * @file admin-auth.guard.ts
- * @description 管理员守卫:校验 Authorization Bearer access token,过期与非法分别映射错误码 21/20
+ * @description 管理员守卫:校验 Authorization Bearer access token 或受限个人访问令牌（PAT），过期与非法分别映射错误码 21/20
  * @author TixXin
  * @since 2026-07-20
  */
@@ -23,10 +23,30 @@ import { EntityManager } from '@mikro-orm/postgresql'
 import { AdminSession } from '../../entities/admin-session.entity'
 import { isUUID } from 'class-validator'
 import { ContentContext } from '../../entities/content-context.entity'
+import { API_TOKEN_PREFIX } from '../../entities/admin-api-token.entity'
+import type { ApiTokenScope } from '../../entities/admin-api-token.entity'
 import { msg } from '../i18n'
+import { verifyApiTokenRequest } from './api-token-verifier'
+
+export interface AuthedApiToken {
+  id: string
+  name: string
+  prefix: string
+  scopes: ApiTokenScope[]
+  expiresAt: string | null
+}
+
+export interface AuthedAdminUser {
+  id: string
+  username: string
+  sessionVersion: number
+  sessionId: string
+  authType?: 'session' | 'api_token'
+  apiToken?: AuthedApiToken
+}
 
 export interface AuthedRequest extends Request {
-  adminUser?: { id: string; username: string; sessionVersion: number; sessionId: string }
+  adminUser?: AuthedAdminUser
 }
 
 @Injectable()
@@ -43,9 +63,37 @@ export class AdminAuthGuard implements CanActivate {
       throw new BusinessException(ErrorCode.Unauthorized, msg('common.bearerMissing'), HttpStatus.UNAUTHORIZED)
     }
 
+    const token = header.slice('Bearer '.length)
+    request.adminUser = token.startsWith(API_TOKEN_PREFIX)
+      ? await this.verifyApiToken(token, request)
+      : await this.verifySessionJwt(token)
+
+    if (request.path.startsWith('/api/v1/admin/') && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+      await this.assertContentContext(request)
+    }
+    return true
+  }
+
+  private async verifyApiToken(token: string, request: AuthedRequest): Promise<AuthedAdminUser> {
+    const verified = await verifyApiTokenRequest(this.em, token, {
+      method: request.method,
+      path: request.path,
+      body: request.body,
+    })
+    return {
+      id: verified.admin.id,
+      username: verified.admin.username,
+      sessionVersion: verified.admin.sessionVersion,
+      sessionId: '',
+      authType: 'api_token',
+      apiToken: verified.token,
+    }
+  }
+
+  private async verifySessionJwt(token: string): Promise<AuthedAdminUser> {
     let payload: AccessTokenPayload
     try {
-      payload = await this.jwtService.verifyAsync<AccessTokenPayload>(header.slice('Bearer '.length))
+      payload = await this.jwtService.verifyAsync<AccessTokenPayload>(token)
       if (
         typeof payload.sub !== 'string' ||
         !isUUID(payload.sub) ||
@@ -75,20 +123,20 @@ export class AdminAuthGuard implements CanActivate {
     if (!session || session.adminUser.sessionVersion !== payload.version)
       throw new BusinessException(ErrorCode.Unauthorized, msg('common.sessionExpired'), HttpStatus.UNAUTHORIZED)
     const admin = session.adminUser
-    request.adminUser = {
+    return {
       id: admin.id,
       username: admin.username,
       sessionVersion: admin.sessionVersion,
       sessionId: session.id,
     }
-    if (request.path.startsWith('/api/v1/admin/') && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
-      const content = await this.em.findOneOrFail(ContentContext, { id: 'default' }, { refresh: true })
-      const supplied = request.headers['x-content-context']
-      if (content.requireContext && !supplied)
-        throw new HttpException(msg('common.contentRestored'), HttpStatus.PRECONDITION_REQUIRED)
-      if (supplied && supplied !== content.generation)
-        throw new ConflictException(msg('common.contentContextChangedEdit'))
-    }
-    return true
+  }
+
+  private async assertContentContext(request: AuthedRequest): Promise<void> {
+    const content = await this.em.findOneOrFail(ContentContext, { id: 'default' }, { refresh: true })
+    const supplied = request.headers['x-content-context']
+    if (content.requireContext && !supplied)
+      throw new HttpException(msg('common.contentRestored'), HttpStatus.PRECONDITION_REQUIRED)
+    if (supplied && supplied !== content.generation)
+      throw new ConflictException(msg('common.contentContextChangedEdit'))
   }
 }

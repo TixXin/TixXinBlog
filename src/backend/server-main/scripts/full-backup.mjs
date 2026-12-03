@@ -878,7 +878,7 @@ export async function restoreFullBackup(path, { output } = {}) {
       database,
       user,
       password,
-      "update admin_user set session_version=session_version+1; update refresh_token set revoked_at=now() where revoked_at is null; update admin_session set revoked_at=now() where revoked_at is null; update content_context set generation=gen_random_uuid(),require_context=true where id='default';",
+      "update admin_user set session_version=session_version+1; update refresh_token set revoked_at=now() where revoked_at is null; update admin_session set revoked_at=now() where revoked_at is null; do $$ begin if to_regclass('public.admin_api_token') is not null then update admin_api_token set revoked_at=now() where revoked_at is null; end if; end $$; update content_context set generation=gen_random_uuid(),require_context=true where id='default';",
     )
     let operationSafety = {
       present: false,

@@ -47,6 +47,11 @@
 | `GET /auth/sessions`                                             | 当前账号会话列表                      |
 | `DELETE /auth/sessions/:id`、`POST /auth/sessions/revoke-others` | 撤销指定或其他会话                    |
 | `POST /auth/password`                                            | 修改密码，沿用账号与会话版本保护      |
+| `GET/POST /admin/auth/tokens`、`DELETE /admin/auth/tokens/:id`   | 管理员个人访问令牌（PAT）列表、签发与吊销（仅限网页登录态） |
+
+个人访问令牌（PAT）同样通过 `Authorization: Bearer txb_<token>` 携带，用于 CLI、MCP 或本机自动化脚本在受限范围内读写内容。数据库仅保存 SHA-256 哈希与展示前缀，明文只在创建响应中返回一次；令牌不进入内容包，完整备份恢复时会自动吊销。允许的最小权限域为 `posts:read`、`posts:write_draft`、`posts:publish`、`moments:read`、`moments:write_draft`、`moments:publish`、`flashes:read`、`flashes:write_draft`、`flashes:publish`、`media:upload`。PAT 可读取 `GET /auth/me`（附加当前令牌元数据与权限域），以及在对应权限内读写文章、朋友圈、闪念、专栏标签只读列表和上传媒体；仅有 `*:write_draft` 时尝试发布或修改已发布内容会被 403 硬拒绝；账号改密、会话管理、PAT 管理、站点设置、备份恢复、审计与删除等高危接口对 PAT 一律返回 403。
+
+新建文章（`POST /admin/posts`）与新建闪念（`POST /admin/flashes`）另支持可选请求头 `Idempotency-Key`（1–128 位可打印 ASCII 字符）：相同键与规范化请求体重复提交返回已创建的原记录；相同键提交不同内容或原记录已删除时返回 409。
 
 认证实现见[auth](../src/backend/server-main/src/modules/auth/)。审计保留操作者、动作、字段摘要和结果，不复制敏感正文或凭据；写入结果不确定时保留相应状态。
 

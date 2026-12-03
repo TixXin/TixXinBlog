@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 const backend = 'src/backend/server-main/'
 /** 模块名与测试名前缀不一致的映射；其余模块按“测试名以模块名开头”匹配 */
 const aliases = {
+  auth: ['api-token-integration.mjs'],
   operations: ['notifications-integration.mjs'],
   post: ['overview-integration.mjs', 'discovery-search-integration.mjs'],
   // 内容包导入导出覆盖各领域，任一领域的备份测试都可能受影响
