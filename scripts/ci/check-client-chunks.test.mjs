@@ -64,11 +64,45 @@ test('路由元数据 ?macro=true 模块不计为后台代码', () => {
   assert.deepEqual(checkChunks(report(), options).problems, [])
 })
 
-test('首屏静态引入后台组件或主题源码时报错', () => {
+test('首屏静态引入后台组件、主题源码或 Mermaid 懒加载库时报错', () => {
   const admin = checkChunks(report({ pageImports: ['admin.js'] }), { ...options, maxChunks: 10 }).problems
-  assert.match(admin.join('\n'), /首屏含后台或主题源码：app\/components\/admin\/MediaPicker\.vue/)
+  assert.match(admin.join('\n'), /首屏含禁止静态引入的源码或懒加载库：app\/components\/admin\/MediaPicker\.vue/)
   const theme = checkChunks(report({ pageImports: ['theme.js'] }), { ...options, maxChunks: 10 }).problems
   assert.match(theme.join('\n'), /themes\/aurora/)
+  const mermaidChunk = {
+    file: 'mermaid.js',
+    bytes: 200,
+    entry: false,
+    main: false,
+    imports: [],
+    modules: ['node_modules/mermaid/dist/mermaid.core.mjs'],
+  }
+  const leakedMermaid = checkChunks(report({ pageImports: ['mermaid.js'], chunks: [mermaidChunk] }), {
+    ...options,
+    maxChunks: 10,
+  }).problems
+  assert.match(leakedMermaid.join('\n'), /node_modules\/mermaid\/dist\/mermaid\.core\.mjs/)
+})
+
+test('非首屏的纯 Mermaid 懒加载上游预打包块放宽至懒加载上限，混入业务代码仍按 250KB 限制', () => {
+  const elk = {
+    file: 'elk.js',
+    bytes: 4096,
+    entry: false,
+    main: false,
+    imports: [],
+    modules: ['node_modules/elkjs/lib/elk.bundled.js'],
+  }
+  assert.deepEqual(checkChunks(report({ chunks: [elk] }), { ...options, maxLazyMermaidBytes: 8192 }).problems, [])
+  assert.match(
+    checkChunks(report({ chunks: [elk] }), { ...options, maxLazyMermaidBytes: 2048 }).problems.join('\n'),
+    /elk\.js 体积 4KB，超过上限 2KB/,
+  )
+  const mixed = { ...elk, file: 'mixed.js', modules: [...elk.modules, 'app/utils/renderMermaid.ts'] }
+  assert.match(
+    checkChunks(report({ chunks: [mixed] }), { ...options, maxLazyMermaidBytes: 8192 }).problems.join('\n'),
+    /mixed\.js 体积 4KB，超过上限 1KB/,
+  )
 })
 
 test('首屏块数超过预算时报错', () => {
