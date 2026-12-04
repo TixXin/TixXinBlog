@@ -4,14 +4,14 @@
 
 ## 分层与职责
 
-| 层         | 位置                                                                     | 职责                                                                                                     | 不负责                                   |
-| ---------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| 引擎       | `@tixxin/nuxt-theme-engine`                                              | 构建期扫描 `themes/*/theme.json`、校验与继承、生成注册表/契约 d.ts、按主题拆包                          | 运行时主题状态、cookie、持久化、水合决策 |
-| 宿主运行时 | `app/composables/useThemeRuntime.ts`、`app/features/appearance/themeRuntimeState.ts` | SSR 以 cookie 决策、水合期信任 payload、水合后对账、cookie/localStorage、跨标签同步、`?theme=` 预览语义 | 主题组件加载与切换 UX                    |
-| 主题门面   | `app/composables/useLayoutTheme.ts`                                      | 合并元信息与能力位、切换事务（预热→提交→回滚→提示）、预热错误记录、滚动/焦点恢复                      | 浏览器存储与首屏水合决策                 |
-| 注册表     | `app/features/appearance/themeRegistry.ts`、`nuxt.config.ts`             | 宿主能力登记、展示顺序、默认主题、非法 id 回退、构建期集合一致性校验                                    | 主题视觉实现                             |
-| 主题层     | `themes/<name>/theme.json`、`theme.config.ts`、契约组件                  | 单一主题的元信息、宿主能力声明与布局组件                                                                 | 主题状态、全局外观设置、业务数据抓取     |
-| 契约与壳层 | `theme-contracts/index.ts`、宿主覆盖版 `app/components/ThemeComponent.vue`、`app/components/theme/` | 逻辑组件名与 Props、组件分发、缺失组件回退宿主默认壳层                                                    | 跨主题静默回退                           |
+| 层         | 位置                                                                                                | 职责                                                                                                    | 不负责                                   |
+| ---------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| 引擎       | `@tixxin/nuxt-theme-engine`                                                                         | 构建期扫描 `themes/*/theme.json`、校验与继承、生成注册表/契约 d.ts、按主题拆包                          | 运行时主题状态、cookie、持久化、水合决策 |
+| 宿主运行时 | `app/composables/useThemeRuntime.ts`、`app/features/appearance/themeRuntimeState.ts`                | SSR 以 cookie 决策、水合期信任 payload、水合后对账、cookie/localStorage、跨标签同步、`?theme=` 预览语义 | 主题组件加载与切换 UX                    |
+| 主题门面   | `app/composables/useLayoutTheme.ts`                                                                 | 合并元信息与能力位、切换事务（预热→提交→回滚→提示）、预热错误记录、滚动/焦点恢复                        | 浏览器存储与首屏水合决策                 |
+| 注册表     | `app/features/appearance/themeRegistry.ts`、`nuxt.config.ts`                                        | 宿主能力登记、展示顺序、默认主题、非法 id 回退、构建期集合一致性校验                                    | 主题视觉实现                             |
+| 主题层     | `themes/<name>/theme.json`、`theme.config.ts`、契约组件                                             | 单一主题的元信息、宿主能力声明与布局组件                                                                | 主题状态、全局外观设置、业务数据抓取     |
+| 契约与壳层 | `theme-contracts/index.ts`、宿主覆盖版 `app/components/ThemeComponent.vue`、`app/components/theme/` | 逻辑组件名与 Props、组件分发、缺失组件回退宿主默认壳层                                                  | 跨主题静默回退                           |
 
 引擎 0.0.4 自带的 `theme-sync.client` 运行时插件会在客户端重新初始化主题并读 localStorage、覆盖水合 payload。`nuxt.config.ts` 中的 `themeRuntimeHygieneModule` 在 `modules:done` 阶段把它从插件列表摘除，主题状态以宿主运行时为唯一事实源；`app/app.vue` 通过 `useHead` 同构输出 `<html data-theme="<id>">`。升级引擎时必须重新评估这条过滤与上游实现，不能默认移除。
 
@@ -105,14 +105,14 @@ export default {
 
 主题通过 `capabilities` 声明宿主行为，宿主页面与组合函数只读能力位，不再按主题 id 写分支（`useThemeSidebarVisibility()` 是统一派生出口）：
 
-| 字段                    | 类型                                   | 语义                                             | 未声明/兜底                                   |
-| ----------------------- | -------------------------------------- | ------------------------------------------------ | --------------------------------------------- |
-| `rightSidebar`          | `boolean`（必需）                      | 是否渲染右栏并接受 `ThemeSidebarPortal` 投递     | 未登记主题兜底 `false`；`false` 时不投递内容  |
-| `rightSidebarBreakpoint` | `number`（可选）                      | 右栏出现的最小视口宽度                           | 未声明视为“右栏存在即显示”                    |
-| `mobileNav`             | `boolean`（可选）                      | 宿主是否渲染移动导航                             | 未声明按渲染处理；`false` 表示主题自带移动导航（如 dock 浮岛） |
-| `guestbookChat`         | `boolean`（可选）                      | 留言板宽屏聊天态                                 | 未声明视为关闭                                |
-| `momentInfoPlacement`   | `'left' \| 'right'`（可选）            | 朋友圈资料固定侧栏归属                           | 未声明只放紧凑抽屉                            |
-| `customizer`            | `('colorMode' \| 'contentTransition' \| 'sidebarAnimation')[]`（可选） | 外观抽屉可定制项；只声明实际支持的项 | 未声明不展示对应定制区块                      |
+| 字段                     | 类型                                                                   | 语义                                         | 未声明/兜底                                                    |
+| ------------------------ | ---------------------------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
+| `rightSidebar`           | `boolean`（必需）                                                      | 是否渲染右栏并接受 `ThemeSidebarPortal` 投递 | 未登记主题兜底 `false`；`false` 时不投递内容                   |
+| `rightSidebarBreakpoint` | `number`（可选）                                                       | 右栏出现的最小视口宽度                       | 未声明视为“右栏存在即显示”                                     |
+| `mobileNav`              | `boolean`（可选）                                                      | 宿主是否渲染移动导航                         | 未声明按渲染处理；`false` 表示主题自带移动导航（如 dock 浮岛） |
+| `guestbookChat`          | `boolean`（可选）                                                      | 留言板宽屏聊天态                             | 未声明视为关闭                                                 |
+| `momentInfoPlacement`    | `'left' \| 'right'`（可选）                                            | 朋友圈资料固定侧栏归属                       | 未声明只放紧凑抽屉                                             |
+| `customizer`             | `('colorMode' \| 'contentTransition' \| 'sidebarAnimation')[]`（可选） | 外观抽屉可定制项；只声明实际支持的项         | 未声明不展示对应定制区块                                       |
 
 视口相关的派生值（`rightSidebarVisible`、`chatLayoutEnabled`）在 SSR 恒为 `false`，只能在客户端消费；结构性渲染（是否创建挂载点）直接读 `activeTheme.capabilities`，避免水合结构不一致。未登记主题的兜底能力是“左右栏都不渲染”，宁可少渲染也不按错误假设渲染。
 
