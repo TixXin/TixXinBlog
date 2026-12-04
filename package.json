@@ -86,7 +86,7 @@
       "brace-expansion@5": "^5.0.12",
       "cross-spawn@7": "^7.1.0",
       "devalue@5": "^5.9.3",
-      "dompurify": "^3.4.16",
+      "dompurify": "^3.5.0",
       "express@5>body-parser": "^2.4.0",
       "fast-uri": "^3.1.9",
       "fontless@0.2.1>esbuild": "^0.28.2",
