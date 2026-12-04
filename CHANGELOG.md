@@ -6,6 +6,34 @@
 
 ## [未发布]
 
+## [0.6.0-beta.2] - 2026-12-03
+
+### 升级说明
+
+- 测试版，不标记为最新版本：`install.sh` 与 `tixxin update` 默认仍取 0.5.3，需显式执行 `tixxin update 0.6.0-beta.2`
+- 不含数据库迁移，内容包仍为 v20
+- 编排与环境模板新增可选 `BACKUP_TRANSFER_DRIVER` 与 `BACKUP_S3_*` 变量，默认值保持关闭且完全兼容既有 `BACKUP_TRANSFER_URL/TOKEN` 配置，不含数据库迁移，内容包仍为 v20
+- 后台一键升级默认关闭，不影响既有站点编排与手动部署；需在含 systemd 的 Linux 服务器上显式执行 `sudo tixxin agent enable` 开启，不含数据库迁移，内容包仍为 v20
+
+### 新增
+
+- 自动完整备份支持直传 S3 兼容对象存储（Cloudflare R2、AWS S3、MinIO 等）：零依赖 AWS SigV4 签名、逐文件 `x-amz-content-sha256` 校验、大文件分片上传与失败自动中止，上传完成并核对清单后写入原子标记 `complete.json`。
+- 运行任务脚本新增只读探针 `operations.mjs check-transfer`，可在不写入对象的前提下校验异地备份配置与 S3 桶连通性。
+- 后台「运行状态」页展示脱敏后的异地备份传输状态（未配置 / 自建接收器 / S3 / R2 对象存储）。
+- 文章正文 Markdown 原生支持 Mermaid 图表（客户端按需懒加载渲染、随站点明暗与主题配色自动重绘，支持图表/源码切换、点击放大预览与源码复制）。
+- 文章正文 Markdown 支持 GitHub Alerts 提示框（`> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION]`，支持可选自定义标题）、任务列表与代码块可选文件标题（如 `` ```ts [config.ts] ``）。
+- `tixxin` 新增 `agent enable | disable | status` 子命令与独立编排 `deploy/compose.agent.yaml`：通过单向权限隔离的通信目录与宿主机 `systemd .path` / `.service` 单元触发既有 `tixxin update <版本> --yes`（不挂载 Docker socket），严格校验语义化版本号升序、10 分钟冷却与 `.tixxin.lock` 锁，若本机已存在目标镜像自动附加 `--no-pull`，严格按退出码落盘成败。
+- 后端新增 `GET/POST /admin/operations/upgrade` 接口：仅限浏览器管理员会话调用（PAT 返回 403），发起升级前现场核验管理员密码并写入审计日志（`system.upgrade`，不记录密码明文）。
+- 后台顶栏版本弹窗在代理启用后提供「一键升级」按钮、管理员密码二次确认、阶段进度、日志尾部查看与重启窗口 502 自动重连；未启用时保持原有命令行复制体验。
+
+### 变更
+
+- 全面优化文章正文 Markdown 与详情页视觉层次：章节标题增加左侧强调竖条与呼吸间距，升级行内代码胶囊、双色代码块顶栏、响应式圆角表格卡片、引用卡片、链接下划线、按键 `<kbd>` 与封面画框质感。
+
+### 修复
+
+- 修复草稿预览页在携带已失效或过期链接打开时，因异步请求拒绝后丢失 Nuxt 翻译上下文而直接展示原始文案键 `article.preview.invalidLink` 的问题，确保始终显示可读提示并随界面语言切换。
+
 ## [0.6.0-beta.1] - 2026-12-03
 
 ### 升级说明
