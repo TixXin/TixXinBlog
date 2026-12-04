@@ -374,6 +374,7 @@
 | `GET /admin/audit`、`GET /admin/audit/actions`                                       | 审计日志分页检索与可筛选动作，不提供修改或删除入口                                                                          |
 | `GET /admin/operations`、`GET /admin/operations/tasks/:id`                           | 脱敏运行摘要与指定任务                                                                                                      |
 | `POST /admin/operations/tasks/:id/retry`                                             | 核对当前状态后的显式人工重试                                                                                                |
+| `GET /admin/operations/upgrade`、`POST /admin/operations/upgrade`                    | 查询后台一键升级代理状态与触发宿主机升级（仅限浏览器管理员会话 + 密码二次确认，PAT 拒绝）                                  |
 | `GET /admin/maintenance/diagnostics`、`POST /admin/maintenance/media-check`          | 数据库/结构就绪与登记媒体完整性                                                                                             |
 | `POST /admin/backup/export`                                                          | 内容包下载，可选择是否包含媒体                                                                                              |
 | `POST /admin/backup/imports/preview`                                                 | multipart `file/requestId/strategy/includeSettings`，生成预览票据                                                           |

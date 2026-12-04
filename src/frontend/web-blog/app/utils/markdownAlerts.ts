@@ -3,8 +3,7 @@
  * @description markdown-it 插件：识别 GitHub Alerts 语法（> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION]），
  *              转为带语义样式与可读标题的 <aside class="article-callout">，支持可选自定义标题并兼容中英文兜底。
  */
-import type MarkdownIt from 'markdown-it'
-import type Token from 'markdown-it/lib/token.mjs'
+import type { MarkdownIt, Token } from 'markdown-it'
 import { markdownLabel, type MarkdownTranslate } from '~/utils/markdownLabels'
 
 export const CALLOUT_TYPES = ['note', 'tip', 'important', 'warning', 'caution'] as const
@@ -49,33 +48,29 @@ function stripAlertPrefix(inline: Token, matchLength: number): boolean {
   return children.length === 0 && inline.content.trim() === ''
 }
 
-function createTitleTokens(
-  TokenCtor: new (type: string, tag: string, nesting: Token.Nesting) => Token,
-  type: CalloutType,
-  title: string,
-): Token[] {
-  const open = new TokenCtor('callout_title_open', 'p', 1)
+type TokenCtor = new (type: string, tag: string, nesting: Token['nesting']) => Token
+
+function createTitleTokens(Ctor: TokenCtor, type: CalloutType, title: string): Token[] {
+  const open = new Ctor('callout_title_open', 'p', 1)
   open.attrSet('class', 'article-callout__title')
 
-  const iconOpen = new TokenCtor('callout_icon_open', 'span', 1)
+  const iconOpen = new Ctor('callout_icon_open', 'span', 1)
   iconOpen.attrSet('class', 'article-callout__icon')
   iconOpen.attrSet('data-callout-icon', type)
   iconOpen.attrSet('aria-hidden', 'true')
-  const iconClose = new TokenCtor('callout_icon_close', 'span', -1)
+  const iconClose = new Ctor('callout_icon_close', 'span', -1)
 
-  const labelOpen = new TokenCtor('callout_label_open', 'span', 1)
-  const labelText = new TokenCtor('text', '', 0)
+  const labelOpen = new Ctor('callout_label_open', 'span', 1)
+  const labelText = new Ctor('text', '', 0)
   labelText.content = title
-  const labelClose = new TokenCtor('callout_label_close', 'span', -1)
-  const close = new TokenCtor('callout_title_close', 'p', -1)
+  const labelClose = new Ctor('callout_label_close', 'span', -1)
+  const close = new Ctor('callout_title_close', 'p', -1)
 
-  const bodyOpen = new TokenCtor('callout_body_open', 'div', 1)
+  const bodyOpen = new Ctor('callout_body_open', 'div', 1)
   bodyOpen.attrSet('class', 'article-callout__body')
 
   return [open, iconOpen, iconClose, labelOpen, labelText, labelClose, close, bodyOpen]
 }
-
-type TokenCtor = new (type: string, tag: string, nesting: Token.Nesting) => Token
 
 function transformAlertBlock(tokens: Token[], index: number, Ctor: TokenCtor, t?: MarkdownTranslate): number {
   const open = tokens[index]
