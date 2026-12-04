@@ -5,7 +5,6 @@
  *              支持 GitHub Alerts（> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION]）、任务列表、响应式表格容器、
  *              带可选标题的 Shiki 代码块与 Mermaid 图表占位结构；标题末尾预留锚点挂载位，正文图片懒加载并可放大
  */
-import type {} from '../types/markdown-it-task-lists'
 import MarkdownIt, { type Env, type Token } from 'markdown-it'
 import taskLists from 'markdown-it-task-lists'
 import DOMPurify from 'isomorphic-dompurify'

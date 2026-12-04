@@ -1,6 +1,6 @@
 /**
  * @file markdown-it-task-lists.d.ts
- * @description markdown-it-task-lists 未发布类型声明，按其 CommonJS 导出与 2.x 选项在本地补齐
+ * @description markdown-it-task-lists 未发布类型声明，置于 shared/types 供前端应用与 Nitro 服务端共用
  */
 declare module 'markdown-it-task-lists' {
   import type { MarkdownIt } from 'markdown-it'
