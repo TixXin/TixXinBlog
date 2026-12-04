@@ -59,10 +59,12 @@ async function refresh(): Promise<void> {
 export default defineEventHandler(async (event): Promise<ReleaseSummary> => {
   assertMethod(event, ['GET', 'HEAD'])
   const current = String(useRuntimeConfig(event).releaseVersion || '').trim() || null
-  setResponseHeader(event, 'cache-control', 'private, max-age=300')
+  const wantsRefresh = getQuery(event).refresh === '1'
+  // 手动「重新检查」不走浏览器缓存，避免提前点击一次后被 300s 浏览器缓存盖过服务端 5 分钟节流窗口
+  setResponseHeader(event, 'cache-control', wantsRefresh ? 'private, no-store' : 'private, max-age=300')
   // 本机开发与浏览器回归没有注入发布版本，不查询 GitHub：无从比较新旧，也让测试不依赖外网与线上 Release 数量
   if (!current) return summarizeReleases([], null)
-  const manual = getQuery(event).refresh === '1' && !!cached && Date.now() - cached.attemptedAt >= MANUAL_MIN_INTERVAL
+  const manual = wantsRefresh && !!cached && Date.now() - cached.attemptedAt >= MANUAL_MIN_INTERVAL
   if (!cached || cached.expiresAt <= Date.now() || manual) {
     pending ??= refresh().finally(() => (pending = null))
     await pending
