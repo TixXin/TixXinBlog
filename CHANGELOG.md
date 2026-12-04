@@ -6,6 +6,21 @@
 
 ## [未发布]
 
+## [0.6.0-beta.3] - 2026-12-04
+
+### 升级说明
+
+- 测试版，不标记为最新版本：`install.sh` 与 `tixxin update` 默认仍取 0.5.3，需显式执行 `tixxin update 0.6.0-beta.3`
+- 环境文件与编排不变，不含数据库迁移，内容包仍为 v20
+
+### 修复
+
+- 修复文章正文 Mermaid 12 流程图节点内文字空白的问题（Mermaid 12 顶层 `htmlLabels` 默认开启并覆盖已废弃的 `flowchart.htmlLabels`，导致节点文字渲染为 `<foreignObject>` 后被 SVG 安全净化移除；现改为顶层显式关闭 `htmlLabels`，确保所有图表使用纯 SVG 文本安全渲染）
+
+### 安全
+
+- 覆盖 `dompurify` 至 `^3.5.0`，修复生产依赖高危安全通告（`GHSA-hrxw-jjj6-2g2j`）
+
 ## [0.6.0-beta.2] - 2026-12-03
 
 ### 升级说明
