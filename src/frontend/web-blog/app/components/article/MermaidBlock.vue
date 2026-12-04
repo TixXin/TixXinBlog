@@ -238,6 +238,7 @@ onBeforeUnmount(() => {
 
 .mermaid-svg-trigger {
   display: block;
+  width: 100%;
   max-width: 100%;
   padding: 0;
   border: 0;
@@ -253,9 +254,11 @@ onBeforeUnmount(() => {
 
 .mermaid-svg {
   display: block;
+  width: 100%;
 
   :deep(svg) {
     display: block;
+    width: 100%;
     max-width: 100%;
     height: auto;
     margin-inline: auto;
