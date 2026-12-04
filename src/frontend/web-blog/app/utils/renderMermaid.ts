@@ -77,7 +77,10 @@ export async function renderMermaidSvg(code: string): Promise<string> {
     startOnLoad: false,
     securityLevel: 'strict',
     theme: 'base',
-    flowchart: { htmlLabels: false, curve: 'basis', padding: 14 },
+    // Mermaid 12 废弃了 flowchart.htmlLabels 且顶层 htmlLabels 默认 true；必须在顶层关闭，
+    // 否则节点文字会渲染为 <foreignObject> 并在下方纯 SVG DOMPurify 净化时被整块剥离。
+    htmlLabels: false,
+    flowchart: { curve: 'basis', padding: 14, wrappingWidth: 260 },
     sequence: { mirrorActors: false },
     themeVariables,
   })
