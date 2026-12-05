@@ -21,13 +21,8 @@ import {
   rebuildShowcaseItems,
   rebuildSubscriptions,
 } from './site-rebuild-showcase'
-import {
-  rebuildFlashes,
-  rebuildGuestbook,
-  rebuildMediaAndTaxonomies,
-  rebuildMoments,
-  rebuildPosts,
-} from './site-rebuild-social'
+import { rebuildGuestbook, rebuildMoments } from './site-rebuild-moments'
+import { rebuildFlashes, rebuildMediaAndTaxonomies, rebuildPosts } from './site-rebuild-social'
 
 export interface SiteRebuildPreviewResult {
   preview: true
