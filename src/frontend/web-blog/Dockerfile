@@ -1,5 +1,5 @@
 # 前端生产镜像：Node 26 构建，非 root 运行；API 地址由运行环境提供。
-FROM node:26-alpine AS install
+FROM node:26-alpine3.24 AS install
 # 基础镜像不带 Corepack；在镜像内安装固定版本并启用 pnpm 入口。
 RUN npm install --global --force corepack@0.34.6 && corepack enable
 WORKDIR /app
@@ -16,7 +16,7 @@ COPY . .
 RUN corepack pnpm build
 
 # ---- runtime ----
-FROM node:26-alpine AS runtime
+FROM node:26-alpine3.24 AS runtime
 WORKDIR /app
 COPY --from=build --chown=node:node /app/src/frontend/web-blog/.output ./.output
 

@@ -24,6 +24,7 @@
 
 - 修复后台点击「重新检查」更新（`/api/releases.json?refresh=1`）时响应仍带 `max-age=300`，导致提前点过一次后在 5 分钟节流解除时仍被浏览器缓存命中旧结果的问题（改为返回 `private, no-store`）。
 - 修复 `tixxin agent` 清洗 `RELEASE_PROJECT` 生成 systemd 单元名时将末尾换行转换为连字符的问题（统一生成 `tixxin-upgrade-<项目名>.path`）。
+- 固定前后端生产镜像基础标签为 `node:26-alpine3.24`，修复上游 `node:26-alpine` 切换至 Alpine 3.25 后移除 `postgresql16-client` 导致 `worker` 备份镜像构建失败的问题。
 
 ### 安全
 
