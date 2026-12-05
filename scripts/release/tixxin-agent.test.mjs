@@ -57,6 +57,20 @@ async function readStatus(dir) {
   return JSON.parse(await readFile(join(dir, 'var/upgrade/status.json'), 'utf8'))
 }
 
+test('agent status 生成干净的 systemd 单元名，不带末尾连字符', async () => {
+  const dir = await createInstallFixture('0.6.0', false)
+  try {
+    const res = spawnSync(join(dir, 'deploy/tixxin'), ['agent', 'status'], {
+      env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH ?? ''}`, TIXXIN_DIR: dir },
+      encoding: 'utf8',
+    })
+    assert.equal(res.status, 0)
+    assert.match(res.stdout, /^systemd 单元：tixxin-upgrade-tixxin-test\.path$/m)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('拒绝非法版本号（含命令注入尝试）、降级与同版本请求', async () => {
   const dir = await createInstallFixture('0.6.0')
   const marker = join(dir, 'should-not-run')

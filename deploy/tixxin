@@ -1114,7 +1114,7 @@ json_extract_string() {
 agent_dir() { printf '%s/var/upgrade' "$TIXXIN_DIR"; }
 agent_unit_name() {
   local sanitized
-  sanitized=$(project_name | tr -cs 'A-Za-z0-9_.-' '-')
+  sanitized=$(printf '%s' "$(project_name)" | tr -cs 'A-Za-z0-9_.-' '-' | sed -e 's/^-*//' -e 's/-*$//')
   printf 'tixxin-upgrade-%s' "${sanitized:-default}"
 }
 agent_systemd_dir() { printf '%s' "${TIXXIN_AGENT_SYSTEMD_DIR:-/etc/systemd/system}"; }
