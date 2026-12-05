@@ -5,7 +5,8 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { mediaReferences, pruneOutput, writeHostingFiles } from './finalize.mjs'
+import { mediaReferences, parseCustomRedirects, pruneOutput, writeHostingFiles } from './finalize.mjs'
+import { parseStaticOptions } from './build.mjs'
 import { listPagePath, readAll, staticRoutes } from './routes.mjs'
 import { resolveFile, startServer } from './serve.mjs'
 import { frozenApiFile, frozenCorpusKey } from '../../src/frontend/web-blog/app/features/static/frozenApi.ts'
@@ -113,6 +114,38 @@ test('平台配置写入同一组安全头与重定向', () => {
   const edgeone = JSON.parse(readFileSync(join(root, 'edgeone.json'), 'utf8'))
   assert.deepEqual(edgeone.headers[0].headers[0], { key: 'X-Frame-Options', value: 'DENY' })
   assert.deepEqual(edgeone.redirects, [{ source: '/articles', destination: '/', statusCode: 301 }])
+})
+
+test('支持合并自定义站内重定向并拦截开放重定向、保留路径冲突与数量超限', () => {
+  const root = temp()
+  const extra = [{ source: '/articles/old-slug', destination: '/articles/new-slug' }]
+  writeHostingFiles(root, { 'X-Frame-Options': 'DENY' }, extra)
+  assert.equal(
+    readFileSync(join(root, '_redirects'), 'utf8'),
+    '/articles / 301\n/articles/old-slug /articles/new-slug 301\n',
+  )
+  const edgeone = JSON.parse(readFileSync(join(root, 'edgeone.json'), 'utf8'))
+  assert.equal(edgeone.redirects.length, 2)
+  assert.deepEqual(edgeone.redirects[1], {
+    source: '/articles/old-slug',
+    destination: '/articles/new-slug',
+    statusCode: 301,
+  })
+
+  assert.throws(() => parseCustomRedirects([{ source: '/a', destination: 'https://evil.example' }]), /站内以 \//)
+  assert.throws(() => parseCustomRedirects([{ source: '//evil.example', destination: '/b' }]), /站内以 \//)
+  assert.throws(() => parseCustomRedirects([{ source: '/articles', destination: '/archive' }]), /重复或保留/)
+
+  const repoDir = temp()
+  writeFileSync(join(repoDir, 'redirects.yaml'), '- source: /articles/legacy\n  destination: /articles/current\n')
+  const parsed = parseStaticOptions(['--repo', repoDir, '--site-url', 'https://blog.example.com'])
+  assert.equal(parsed.repo, repoDir)
+  assert.equal(parsed.redirects.length, 1)
+  assert.equal(parsed.redirects[0].source, '/articles/legacy')
+  assert.throws(
+    () => parseStaticOptions(['--repo', repoDir, '--api', 'http://127.0.0.1:3457/api/v1', '--site-url', 'https://blog.example.com']),
+    /互斥/,
+  )
 })
 
 test('本机服务器按静态托管规则解析路径，拒绝越界', () => {

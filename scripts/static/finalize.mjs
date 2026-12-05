@@ -14,6 +14,35 @@ const FAVICON = /\/api\/v1\/subscriptions\/favicons\/[a-f0-9]{64}\.webp/g
 const OG_CARD = /\/api\/v1\/og\/[A-Za-z0-9/_-]+\.png/g
 /** 服务器部署 routeRules 中的固定重定向 */
 export const STATIC_REDIRECTS = [{ source: '/articles', destination: '/', statusCode: 301 }]
+/** EdgeOne 单项目最多 100 条重定向规则 */
+export const MAX_REDIRECTS = 100
+const SAFE_PATH = /^\/(?!\/)[^\s\\?#]*$/
+
+export function parseCustomRedirects(items) {
+  if (!Array.isArray(items)) throw new Error('redirects 配置必须是列表')
+  const seen = new Set(STATIC_REDIRECTS.map((rule) => rule.source))
+  const parsed = items.map((item, index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item))
+      throw new Error(`redirects[${index}] 必须是对象`)
+    const { source, destination, statusCode = 301 } = item
+    if (typeof source !== 'string' || !SAFE_PATH.test(source) || [...source].some((c) => c.charCodeAt(0) < 32))
+      throw new Error(`redirects[${index}].source 必须是站内以 / 开头的纯净路径：${String(source)}`)
+    if (
+      typeof destination !== 'string' ||
+      !SAFE_PATH.test(destination) ||
+      [...destination].some((c) => c.charCodeAt(0) < 32)
+    )
+      throw new Error(`redirects[${index}].destination 必须是站内以 / 开头的纯净路径：${String(destination)}`)
+    if (source === destination) throw new Error(`redirects[${index}] 来源与目标相同：${source}`)
+    if (seen.has(source)) throw new Error(`redirects 存在重复或保留来源路径：${source}`)
+    if (![301, 302].includes(statusCode)) throw new Error(`redirects[${index}].statusCode 只允许 301 或 302`)
+    seen.add(source)
+    return { source, destination, statusCode }
+  })
+  if (STATIC_REDIRECTS.length + parsed.length > MAX_REDIRECTS)
+    throw new Error(`重定向总数 ${STATIC_REDIRECTS.length + parsed.length} 超过平台上限 ${MAX_REDIRECTS}`)
+  return parsed
+}
 
 export function* walk(root) {
   for (const entry of readdirSync(root, { withFileTypes: true })) {
@@ -47,15 +76,16 @@ export function pruneOutput(root) {
   for (const file of [...walk(root)]) if (/\.(br|gz)$/.test(file) || relative(root, file) === '200.html') rmSync(file)
 }
 
-export function writeHostingFiles(root, headers) {
+export function writeHostingFiles(root, headers, extraRedirects = []) {
+  const redirects = [...STATIC_REDIRECTS, ...parseCustomRedirects(extraRedirects)]
   const lines = ['/*', ...Object.entries(headers).map(([name, value]) => `  ${name}: ${value}`), '']
   writeFileSync(join(root, '_headers'), lines.join('\n'))
   writeFileSync(
     join(root, '_redirects'),
-    STATIC_REDIRECTS.map((rule) => `${rule.source} ${rule.destination} ${rule.statusCode}`).join('\n') + '\n',
+    redirects.map((rule) => `${rule.source} ${rule.destination} ${rule.statusCode}`).join('\n') + '\n',
   )
   const edgeone = {
-    redirects: STATIC_REDIRECTS,
+    redirects,
     headers: [{ source: '/*', headers: Object.entries(headers).map(([key, value]) => ({ key, value })) }],
   }
   writeFileSync(join(root, 'edgeone.json'), JSON.stringify(edgeone, null, 2) + '\n')

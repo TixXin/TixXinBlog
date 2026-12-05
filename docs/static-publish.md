@@ -1,8 +1,8 @@
 # 静态发布
 
-静态发布把同一套 Nuxt 前端与三套主题预渲染成纯静态站点，部署到 EdgeOne、Cloudflare 等边缘平台，访问侧不依赖常驻服务器和数据库。写作仍在后台进行，构建时从运行中的真实后端读取公开数据。它不是另一个博客版本：页面、主题、内容格式与服务器部署完全相同。
+静态发布把同一套 Nuxt 前端与三套主题预渲染成纯静态站点，部署到 EdgeOne、Cloudflare 等边缘平台，访问侧不依赖常驻服务器和数据库。支持两种单一事实源用法：**后台为准**（在运行中的后台写作，构建时从真实后端读取公开数据）与**仓库为准**（直接在 Git 内容仓库编写 Markdown，构建时自动起一次性空库重建后端并导出静态产物，见[内容仓库](content-repo.md)）。它不是另一个博客版本：页面、主题、内容格式与服务器部署完全相同。
 
-适用场景与不采用的方案见[架构与代码入口](architecture.md)；把内容导出为 Git 目录见[内容仓库](content-repo.md)，以仓库为准由 CI 构建的方案见[待办与已调研方向](backlog.md)。访客互动在静态形态下全部关闭，见[已知限制](#已知限制)。
+适用场景与不采用的方案见[架构与代码入口](architecture.md)。访客互动在静态形态下全部关闭，见[已知限制](#已知限制)。
 
 ## 它做了什么
 
@@ -18,24 +18,31 @@
 
 ## 构建前准备
 
-- 运行中的后端，且目标站点已完成初始化、有真实内容。构建不会写数据库，也不会迁移或补种。
-- Node >=26 <27 与 pnpm 9.15.0，仓库根执行 `corepack pnpm install --frozen-lockfile`。
+- **后台为准**：运行中的后端，且目标站点已完成初始化、有真实内容。构建不会写数据库，也不会迁移或补种。
+- **仓库为准（`--repo`）**：一个合法的 Git 内容仓库目录（含 `mediaIncluded: true` 的受管图片），以及本机或 CI 可用的 PostgreSQL 服务（`DATABASE_URL` 指向 `localhost`/`127.0.0.1` 或 CI 服务容器）。构建会自动创建一次性临时库执行迁移与站点重建，结束后删除该临时库，不触碰已有数据库。
+- Node >=26 <27 与 pnpm 9.15.0，仓库根执行 `corepack pnpm install --frozen-lockfile`（浏览器录制阶段还需要安装 Chromium：`corepack pnpm --filter web-blog exec playwright install chromium`）。
 - 站点正式域名：canonical、站点地图与订阅源都按它生成。
 
 ## 构建
 
 ```sh
+# 后台为准：从运行中的后端导出
 corepack pnpm static:build --site-url https://blog.example.com
+
+# 仓库为准：从 Git 内容仓库起一次性空库重建后导出
+corepack pnpm static:build --repo ./content --site-url https://blog.example.com
 ```
 
 可选参数：
 
-| 参数       | 默认值                         | 说明                                                      |
-| ---------- | ------------------------------ | --------------------------------------------------------- |
-| `--api`    | `http://127.0.0.1:3457/api/v1` | 公开接口基址，构建期间只发起 GET                          |
-| `--locale` | `zh-CN`                        | 界面语言，只接受 `zh-CN` 或 `en`，构建后访客不能切换      |
-| `--theme`  | `nexus`                        | 布局主题，必须是已登记的主题（`nexus`、`aurora`、`dock`） |
-| `--out`    | 前端 `.output-static/`         | 输出目录，**每次构建会先清空**                            |
+| 参数          | 默认值                         | 说明                                                                                |
+| ------------- | ------------------------------ | ----------------------------------------------------------------------------------- |
+| `--api`       | `http://127.0.0.1:3457/api/v1` | 公开接口基址（与 `--repo` 互斥），构建期间只发起 GET                                |
+| `--repo`      | 无                             | Git 内容仓库目录（与 `--api` 互斥），自动起一次性空库与后端供数                     |
+| `--redirects` | `<repo>/redirects.yaml`（若有）| 可选自定义站内重定向 YAML 列表（每项含 `source`、`destination`，可选 `statusCode`） |
+| `--locale`    | `zh-CN`                        | 界面语言，只接受 `zh-CN` 或 `en`，构建后访客不能切换                                |
+| `--theme`     | `nexus`                        | 布局主题，必须是已登记的主题（`nexus`、`aurora`、`dock`）                           |
+| `--out`       | 前端 `.output-static/`         | 输出目录，**每次构建会先清空**                                                      |
 
 产物位于 `<out>/public`，可直接部署；同目录还有 `static-report.json`（页面数、文件数、体积、校验结果、上游失效图标）与 `frozen-api-manifest.json`（冻结接口文件与原始请求键的对应关系，用于排查）。
 
@@ -80,7 +87,42 @@ corepack pnpm static:serve --root src/frontend/web-blog/.output-static/public --
 
 本机开发库的产物规模记录在 `static-report.json`（约 1.4 千个文件、50MB 量级）；超过限制时优先考虑把媒体迁到对象存储。
 
-`/articles` 到首页的 301 重定向由 `_redirects` 与 `edgeone.json` 表达；历史地址重定向尚未导出，迁移部署形态后旧链接会失效，需要另行处理。
+`/articles` 到首页的 301 重定向默认写入 `_redirects` 与 `edgeone.json`；更改文章 `slug` 或迁移旧地址时，可在内容仓库根目录放 `redirects.yaml`（或通过 `--redirects` 指定文件），构建时会校验站内路径并一并写入两份平台配置（总条数上限 100 条）。
+
+### GitHub Actions 自动构建（仓库为准）
+
+将内容仓库放在独立仓库或子目录（如 `./content`）时，可在 GitHub Actions 中挂载一次性 `postgres:16-alpine` 服务容器完成构建：
+
+```yaml
+jobs:
+  build-static:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_ephemeral_password
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=3s
+          --health-timeout=3s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: corepack enable && corepack pnpm install --frozen-lockfile
+      - run: corepack pnpm --filter web-blog exec playwright install --with-deps chromium
+      - run: corepack pnpm --filter server-main build
+      - env:
+          DATABASE_URL: postgresql://postgres:ci_ephemeral_password@127.0.0.1:5432/postgres
+        run: corepack pnpm static:build --repo ./content --site-url https://blog.example.com --out ./dist-static
+      # 随后将 ./dist-static/public 上传至 Cloudflare Pages / Workers 或 EdgeOne Pages
+```
 
 ## 已知限制
 
@@ -88,7 +130,6 @@ corepack pnpm static:serve --root src/frontend/web-blog/.output-static/public --
 - 静态产物是构建时数据的快照。内容更新后必须重新构建并重新部署，后台改动不会自动生效。
 - 订阅图标来自平台抓取缓存，上游失效时服务器部署同样返回 404；构建会把这些地址记入 `static-report.json` 的 `upstreamMissing`，页面改用默认图标。
 - 平台订阅费的统计在构建时冻结，但接口附带了计算日程所需的公开字段，页面按访客当天重算下一次扣费、预测、累计花费与年度账单，日期不会停在构建日；新增或改价仍需重新构建。博主私密续费日历依赖后端，静态形态不提供。
-- Git 仓库作为内容事实源（直接写 Markdown、推送后由 CI 构建）尚未实现，当前只有「后台为准」一种用法。
 
 ## 验证
 

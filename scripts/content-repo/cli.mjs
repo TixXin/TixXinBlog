@@ -12,6 +12,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { MANIFEST, filesToPack, packToFiles } from './layout.mjs'
+import { addRepoMedia } from './media-add.mjs'
 
 /** 工具管理的顶层条目；仓库里的其他文件（README、.git、CI 配置等）不读也不删 */
 const MANAGED = [
@@ -34,7 +35,8 @@ function usage() {
   return `用法：
   corepack pnpm content:repo export --pack <内容包.json> --out <仓库目录>
   corepack pnpm content:repo pack --dir <仓库目录> --out <内容包.json> [--force]
-  corepack pnpm content:repo check --dir <仓库目录>`
+  corepack pnpm content:repo check --dir <仓库目录>
+  corepack pnpm content:repo media-add --dir <仓库目录> --file <图片文件> [--alt <替代文本>] [--description <说明>]`
 }
 
 function walk(root, path, files) {
@@ -84,7 +86,15 @@ export function main(argv) {
   const [command, ...rest] = argv
   const { values } = parseArgs({
     args: rest,
-    options: { pack: { type: 'string' }, out: { type: 'string' }, dir: { type: 'string' }, force: { type: 'boolean' } },
+    options: {
+      pack: { type: 'string' },
+      out: { type: 'string' },
+      dir: { type: 'string' },
+      file: { type: 'string' },
+      alt: { type: 'string' },
+      description: { type: 'string' },
+      force: { type: 'boolean' },
+    },
   })
   if (command === 'export') {
     if (!values.pack || !values.out) throw new Error(usage())
@@ -109,14 +119,27 @@ export function main(argv) {
     if (!values.dir) throw new Error(usage())
     return `可以打包：${summary(filesToPack(readRepo(values.dir)))}`
   }
+  if (command === 'media-add') {
+    if (!values.dir || !values.file) throw new Error(usage())
+    return addRepoMedia({
+      dir: values.dir,
+      file: values.file,
+      alt: values.alt ?? '',
+      description: values.description ?? '',
+    }).then(
+      ({ reused, item, url }) =>
+        `${reused ? '已复用相同图片' : '已登记新图片'} ${item.id}（${item.width}×${item.height}，${item.byteSize}B）：${url}`,
+    )
+  }
   throw new Error(usage())
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  try {
-    console.log(main(process.argv.slice(2)))
-  } catch (error) {
-    console.error(`[content:repo] ${error.message}`)
-    process.exit(1)
-  }
+  Promise.resolve()
+    .then(() => main(process.argv.slice(2)))
+    .then((output) => console.log(output))
+    .catch((error) => {
+      console.error(`[content:repo] ${error.message}`)
+      process.exit(1)
+    })
 }

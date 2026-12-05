@@ -7,7 +7,7 @@
  *        [--locale zh-CN] [--theme nexus] [--out <输出目录，构建时会被清空>]
  */
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,7 +18,9 @@ import {
 } from '../../src/frontend/web-blog/app/features/static/frozenApi.ts'
 import { securityHeaders } from '../../src/frontend/web-blog/securityHeaders.ts'
 import { crawl } from './crawl.mjs'
-import { mediaReferences, outputReport, pruneOutput, writeHostingFiles } from './finalize.mjs'
+import { mediaReferences, outputReport, parseCustomRedirects, pruneOutput, writeHostingFiles } from './finalize.mjs'
+import { fromYaml } from '../content-repo/markdown.mjs'
+import { withRepoBackend } from './repo-backend.mjs'
 import { createApiReader, staticRoutes } from './routes.mjs'
 import { startServer } from './serve.mjs'
 import { staticVariants } from './variants.mjs'
@@ -40,7 +42,7 @@ export const LIST_SOURCES = [
 /** EdgeOne 单项目文件数与单文件大小上限（docs/backlog.md 外部事实，部署前复核） */
 const LIMITS = { files: 20000, fileBytes: 25 * 1024 * 1024 }
 
-function options(argv) {
+export function parseStaticOptions(argv) {
   const value = (name, fallback) => {
     const index = argv.indexOf(name)
     return index === -1 ? fallback : argv[index + 1]
@@ -50,8 +52,21 @@ function options(argv) {
     throw new Error('需要 --site-url https://<正式域名>，用于 canonical、站点地图与订阅源')
   const locale = value('--locale', 'zh-CN')
   if (!['zh-CN', 'en'].includes(locale)) throw new Error('--locale 只接受 zh-CN 或 en')
+  const explicitApi = value('--api', undefined)
+  const repo = value('--repo', undefined)
+  if (repo && explicitApi) throw new Error('--repo 与 --api 互斥：仓库为准构建会自动启动一次性后端')
+  const redirectsOpt = value('--redirects', undefined)
+  const defaultRepoRedirects = repo && existsSync(join(resolve(repo), 'redirects.yaml'))
+    ? join(resolve(repo), 'redirects.yaml')
+    : undefined
+  const redirectsFile = redirectsOpt ? resolve(redirectsOpt) : defaultRepoRedirects
+  const redirects = redirectsFile
+    ? parseCustomRedirects(fromYaml(readFileSync(redirectsFile, 'utf8'), redirectsFile) ?? [])
+    : []
   return {
-    api: value('--api', 'http://127.0.0.1:3457/api/v1').replace(/\/$/, ''),
+    api: (explicitApi ?? 'http://127.0.0.1:3457/api/v1').replace(/\/$/, ''),
+    repo: repo ? resolve(repo) : undefined,
+    redirects,
     siteUrl: siteUrl.replace(/\/$/, ''),
     locale,
     theme: value('--theme', 'nexus'),
@@ -160,7 +175,7 @@ export async function buildStaticSite(config) {
 
   step('写入托管配置')
   pruneOutput(publicDir)
-  writeHostingFiles(publicDir, securityHeaders(true))
+  writeHostingFiles(publicDir, securityHeaders(true), config.redirects ?? [])
   // 录制清单只用于排查，不随站点发布
   const manifest = join(publicDir, '_api', 'manifest.json')
   if (existsSync(manifest)) renameSync(manifest, join(config.out, 'frozen-api-manifest.json'))
@@ -194,8 +209,15 @@ export async function buildStaticSite(config) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  buildStaticSite(options(process.argv.slice(2))).catch((error) => {
-    process.stderr.write(`\n✗ 静态发布构建失败：${error.message}\n`)
-    process.exitCode = 1
-  })
+  Promise.resolve()
+    .then(() => parseStaticOptions(process.argv.slice(2)))
+    .then((config) =>
+      config.repo
+        ? withRepoBackend(config.repo, (api) => buildStaticSite({ ...config, api, repo: undefined }))
+        : buildStaticSite(config),
+    )
+    .catch((error) => {
+      process.stderr.write(`\n✗ 静态发布构建失败：${error.message}\n`)
+      process.exitCode = 1
+    })
 }

@@ -12,6 +12,7 @@ import { test } from 'node:test'
 import { filesToPack, packToFiles } from './layout.mjs'
 import { readMarkdown, writeMarkdown } from './markdown.mjs'
 import { main, readRepo } from './cli.mjs'
+import { addRepoMedia } from './media-add.mjs'
 import { sha256 } from './media.mjs'
 
 // 最小合法 WebP 头（RIFF....WEBP），内容本身不需要能解码
@@ -226,6 +227,51 @@ test('命令行导出、重新导出与打包；不覆盖非仓库目录', () =>
     writeFileSync(join(other, 'keep.txt'), 'x')
     assert.throws(() => main(['export', '--pack', packFile, '--out', other]), /不是空目录/)
     assert.equal(readFileSync(join(other, 'keep.txt'), 'utf8'), 'x')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+// 1x1 合法 PNG（透明像素）
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
+  'base64',
+)
+
+test('media-add 将本地 PNG 规范化为无元信息 WebP 登记入库，重复图片按 SHA-256 幂等复用并拒绝伪造文件', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'content-repo-media-'))
+  try {
+    const packFile = join(root, 'pack.json')
+    writeFileSync(packFile, JSON.stringify(samplePack()))
+    const repo = join(root, 'repo')
+    main(['export', '--pack', packFile, '--out', repo])
+
+    const pngPath = join(root, 'cover.png')
+    writeFileSync(pngPath, TINY_PNG)
+    const first = await addRepoMedia({
+      dir: repo,
+      file: pngPath,
+      alt: '封面图',
+      description: '单测图片',
+      now: () => '2026-12-05T10:00:00.000Z',
+    })
+    assert.equal(first.reused, false)
+    assert.equal(first.item.width, 1)
+    assert.equal(first.item.height, 1)
+    assert.equal(first.item.alt, '封面图')
+    assert.equal(first.url, `/api/v1/media/${first.item.id}.webp`)
+    assert.ok(existsSync(join(repo, 'media', `${first.item.id}.webp`)))
+
+    const second = await addRepoMedia({ dir: repo, file: pngPath, alt: '忽略重复' })
+    assert.equal(second.reused, true)
+    assert.equal(second.item.id, first.item.id)
+
+    const repacked = filesToPack(readRepo(repo))
+    assert.equal(repacked.media.length, 2)
+
+    const fakePath = join(root, 'fake.png')
+    writeFileSync(fakePath, 'not-an-image')
+    await assert.rejects(() => addRepoMedia({ dir: repo, file: fakePath }), /真实内容/)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
