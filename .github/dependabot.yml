@@ -53,9 +53,17 @@ updates:
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
     groups:
+      # vitest 与 @vitest/coverage-v8 主次版本必须严格对齐，单独升级大版本会导致覆盖率收集器协议不兼容
+      vitest-套件:
+        patterns:
+          - 'vitest'
+          - '@vitest/*'
       前端次版本与补丁:
         patterns:
           - '*'
+        exclude-patterns:
+          - 'vitest'
+          - '@vitest/*'
         update-types:
           - minor
           - patch
