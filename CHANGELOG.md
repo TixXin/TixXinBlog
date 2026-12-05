@@ -6,6 +6,29 @@
 
 ## [未发布]
 
+## [0.6.1] - 2026-12-05
+
+### 升级说明
+
+- 不含数据库迁移，内容包仍为 v20
+- 环境文件与容器编排不变；若已在 `0.6.0` 上运行过 `sudo tixxin agent enable`（旧单元名末尾带连字符），升级前先执行 `sudo tixxin agent disable`，完成 `tixxin update 0.6.1` 后再执行 `sudo tixxin agent enable`。
+
+### 新增
+
+- 支持以 Git 内容仓库为事实源直接构建静态站（`corepack pnpm static:build --repo <仓库目录>`）：在一次性临时空库自动执行迁移与站点重建、启动只读后端并导出完整静态产物、分享卡片与受管图片变体，结束后自动清理临时库。
+- 内容仓库新增本地图片登记命令 `corepack pnpm content:repo media-add`：按后端同一规范校验 PNG/JPEG/WebP、剥离元信息重编码为受管 WebP，按 SHA-256 幂等去重并输出站内引用地址。
+- 静态发布支持可选的 `redirects.yaml`（或 `--redirects`）声明自定义站内 301/302 重定向，同步生成 Cloudflare `_redirects` 与 EdgeOne `edgeone.json`。
+- 后端新增仅限空库的维护命令 `corepack pnpm --filter server-main site:rebuild --pack <内容包.json> [--apply]`（不暴露 HTTP 路由），保留来源编号、发布状态、时间、地址与关联关系并同步自增序列。
+
+### 修复
+
+- 修复后台点击「重新检查」更新（`/api/releases.json?refresh=1`）时响应仍带 `max-age=300`，导致提前点过一次后在 5 分钟节流解除时仍被浏览器缓存命中旧结果的问题（改为返回 `private, no-store`）。
+- 修复 `tixxin agent` 清洗 `RELEASE_PROJECT` 生成 systemd 单元名时将末尾换行转换为连字符的问题（统一生成 `tixxin-upgrade-<项目名>.path`）。
+
+### 安全
+
+- 升级传递依赖覆盖版本（`node-forge`、`fast-xml-parser`、`terser`、`minimatch`、`glob`、`vue-i18n` 与 `@intlify/*`），清空全部已知依赖安全公告。
+
 ## [0.6.0] - 2026-12-04
 
 ### 升级说明
