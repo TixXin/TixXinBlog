@@ -58,7 +58,7 @@
     "@vitest/coverage-v8": "^4.1.12",
     "@vue/test-utils": "^2.5.1",
     "eslint": "^10.10.0",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint-config-prettier": "^10.1.9",
     "happy-dom": "^21.0.4",
     "prettier": "^3.9.6",
     "sass": "^1.104.0",
