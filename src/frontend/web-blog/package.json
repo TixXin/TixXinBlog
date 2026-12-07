@@ -61,7 +61,7 @@
     "eslint-config-prettier": "^10.1.8",
     "happy-dom": "^21.0.4",
     "prettier": "^3.9.6",
-    "sass": "^1.104.0",
+    "sass": "^1.108.2",
     "typescript": "^6.0.3",
     "vitest": "^4.1.12",
     "vue-tsc": "^3.3.14"
